@@ -89,3 +89,5 @@ button.back-button:active { transform: translateY(1px); }
 .finish-sparks.gentle-sparks i{animation:gentle-spark 1.15s ease-out var(--delay) both;transform:translate(calc(var(--x)*.65),calc(var(--y)*.65));box-shadow:none}
 @keyframes gentle-spark{0%{opacity:0}20%,70%{opacity:.9}100%{opacity:0}}
 
+
+.finish-overlay .finish-particle-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}

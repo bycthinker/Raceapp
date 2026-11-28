@@ -545,17 +545,31 @@ function cancelFinishSequence() {
   finishSequence = null;
 }
 function finishCelebration(overlay,reduced){
-  const particles=document.createElement('div');particles.className='finish-sparks';if(reduced)particles.classList.add('gentle-sparks');particles.setAttribute('aria-hidden','true');
-  const palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
-  for(let burst=0;burst<3;burst++)for(let i=0;i<12;i++){
-    const spark=document.createElement('i'),angle=i*Math.PI/6+burst*.24;
-    const distance=70+(i%4)*24;
-    spark.style.setProperty('--x',Math.cos(angle)*distance+'px');spark.style.setProperty('--y',Math.sin(angle)*distance+'px');
-    spark.style.setProperty('--spark',palette[(i+burst)%palette.length]);spark.style.setProperty('--delay',burst*.16+'s');
-    spark.style.left=[24,76,50][burst]+'%';spark.style.top=[43,43,27][burst]+'%';
-    particles.append(spark);
+  const canvas=document.createElement('canvas');
+  canvas.className='finish-particle-canvas';canvas.setAttribute('aria-hidden','true');
+  overlay.append(canvas);
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const start=performance.now(),palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
+  function draw(t){
+    if(!canvas.isConnected)return;
+    const w=overlay.clientWidth,h=overlay.clientHeight,d=Math.min(devicePixelRatio||1,2);
+    if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}
+    ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+    const elapsed=(t-start)/1000,content=overlay.querySelector('.finish-content').getBoundingClientRect(),bounds=overlay.getBoundingClientRect();
+    const cx=content.left+content.width/2-bounds.left,cy=content.top+content.height*.34-bounds.top;
+    const offset=Math.min(w*.26,190);
+    for(let b=0;b<3;b++){
+      const p=(elapsed-b*.16)/.95;if(p<0||p>1)continue;
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6+b*.24,r=(55+i%4*19)*(reduced?.65:1)*(1-Math.pow(1-p,2));
+        ctx.save();ctx.translate(cx+[-offset,offset,0][b]+Math.cos(a)*r,cy+[0,0,-55][b]+Math.sin(a)*r);
+        ctx.rotate(p*2+i);ctx.globalAlpha=Math.min(p*7,1)*(1-p);
+        ctx.fillStyle=palette[(i+b)%4];ctx.fillRect(-3,-3,i%3===0?3:6,i%3===0?11:6);ctx.restore();
+      }
+    }
+    if(elapsed<1.5)requestAnimationFrame(draw);
   }
-  overlay.append(particles);
+  requestAnimationFrame(draw);
 }
 function playFinishedReplay() {
   if (!room || room.state !== 'finished' || announcedRace === (room.raceId ?? room.code)) return;
