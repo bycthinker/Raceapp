@@ -545,15 +545,14 @@ function cancelFinishSequence() {
   finishSequence = null;
 }
 function finishCelebration(overlay,reduced){
-  if(reduced)return;
-  const particles=document.createElement('div');particles.className='finish-sparks';particles.setAttribute('aria-hidden','true');
+  const particles=document.createElement('div');particles.className='finish-sparks';if(reduced)particles.classList.add('gentle-sparks');particles.setAttribute('aria-hidden','true');
   const palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
   for(let burst=0;burst<3;burst++)for(let i=0;i<12;i++){
     const spark=document.createElement('i'),angle=i*Math.PI/6+burst*.24;
-    const distance=55+(i%4)*19;
+    const distance=70+(i%4)*24;
     spark.style.setProperty('--x',Math.cos(angle)*distance+'px');spark.style.setProperty('--y',Math.sin(angle)*distance+'px');
     spark.style.setProperty('--spark',palette[(i+burst)%palette.length]);spark.style.setProperty('--delay',burst*.16+'s');
-    spark.style.left=[24,76,50][burst]+'%';spark.style.top=[31,31,20][burst]+'%';
+    spark.style.left=[24,76,50][burst]+'%';spark.style.top=[43,43,27][burst]+'%';
     particles.append(spark);
   }
   overlay.append(particles);

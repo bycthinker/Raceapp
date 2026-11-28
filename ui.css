@@ -83,4 +83,9 @@ button.back-button:active { transform: translateY(1px); }
 .finish-sparks i:nth-child(3n){width:3px;height:11px}
 @keyframes finish-spark{0%{opacity:0;transform:translate(0,0) rotate(0) scale(.3)}15%{opacity:.95}65%{opacity:.8}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(110deg) scale(.25)}}
 .finish-overlay[data-outcome=loss] .finish-content h2{color:#d7dfdc}
-@media(prefers-reduced-motion:reduce){.finish-sparks{display:none}}
+.finish-overlay .finish-sparks{z-index:2}
+.finish-sparks i{width:8px;height:8px;box-shadow:0 0 5px var(--spark);animation-duration:1.05s}
+.finish-sparks i:nth-child(3n){width:4px;height:13px}
+.finish-sparks.gentle-sparks i{animation:gentle-spark 1.15s ease-out var(--delay) both;transform:translate(calc(var(--x)*.65),calc(var(--y)*.65));box-shadow:none}
+@keyframes gentle-spark{0%{opacity:0}20%,70%{opacity:.9}100%{opacity:0}}
+
