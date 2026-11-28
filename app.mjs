@@ -544,6 +544,20 @@ function cancelFinishSequence() {
   finishSequence.overlay.remove();
   finishSequence = null;
 }
+function finishCelebration(overlay,reduced){
+  if(reduced)return;
+  const particles=document.createElement('div');particles.className='finish-sparks';particles.setAttribute('aria-hidden','true');
+  const palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
+  for(let burst=0;burst<3;burst++)for(let i=0;i<12;i++){
+    const spark=document.createElement('i'),angle=i*Math.PI/6+burst*.24;
+    const distance=55+(i%4)*19;
+    spark.style.setProperty('--x',Math.cos(angle)*distance+'px');spark.style.setProperty('--y',Math.sin(angle)*distance+'px');
+    spark.style.setProperty('--spark',palette[(i+burst)%palette.length]);spark.style.setProperty('--delay',burst*.16+'s');
+    spark.style.left=[24,76,50][burst]+'%';spark.style.top=[31,31,20][burst]+'%';
+    particles.append(spark);
+  }
+  overlay.append(particles);
+}
 function playFinishedReplay() {
   if (!room || room.state !== 'finished' || announcedRace === (room.raceId ?? room.code)) return;
   announcedRace = room.raceId ?? room.code;
@@ -566,7 +580,13 @@ function playFinishedReplay() {
     if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
     content.innerHTML = '<svg viewBox="0 0 160 110" aria-hidden="true"><path d="M45 12H115V40Q115 75 80 75Q45 75 45 40Z" fill="#f5bf63"/><path d="M45 22H25V35Q25 58 49 58M115 22H135V35Q135 58 111 58" fill="none" stroke="#f5bf63" stroke-width="7"/><path d="M80 73V96M57 99H103" stroke="#f5bf63" stroke-width="9" stroke-linecap="round"/></svg><h2></h2><p></p>';
     const winners = race.winners ?? [];
-    content.querySelector('h2').textContent = winners.length > 1 ? 'ÉGALITÉ' : winners.length ? 'VICTOIRE !' : 'COURSE TERMINÉE';
+    const perspective = race.you;
+    const tied=winners.length>1;
+    const outcome=!winners.length?'draw':perspective===null?(tied?'draw':'win'):!winners.includes(perspective)?'loss':tied?'draw':'win';
+    globalThis.RaceAudio?.result(outcome);
+    if(outcome==='win')finishCelebration(overlay,reduced);
+    overlay.dataset.outcome=outcome;
+    content.querySelector('h2').textContent = outcome==='loss' ? 'DÉFAITE' : tied ? 'ÉGALITÉ' : winners.length ? 'VICTOIRE !' : 'COURSE TERMINÉE';
     const names = content.querySelector('p');
     names.textContent = winners.map(i=>race.players[i]?.name).filter(Boolean).join(' et ');
     if(winners.length===1) names.style.color = pilotColor(winners[0]);
@@ -574,7 +594,7 @@ function playFinishedReplay() {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
       cancelFinishSequence();
       if (replayAvailable()) startReplay();
-    }, 3000);
+    }, 1500);
   }, 1500);
 }
 
