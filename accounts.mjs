@@ -53,7 +53,7 @@ export function accounts(db) {
         const v=await request.json();
         if (!v || v.owner!==user.id) return fail('Le profil actif a changé.',403);
         if (typeof v.race!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v.race) ||
-            !['Solo','Contre l’IA','Même écran'].includes(v.mode) || !['En cours','Gagnée','Perdue','Égalité','Forfait'].includes(v.result) ||
+            !['Solo','Contre l’IA','Même écran','Relais'].includes(v.mode) || !['En cours','Gagnée','Perdue','Égalité','Forfait'].includes(v.result) ||
             typeof v.circuit!=='string' || !v.circuit.trim() || v.circuit.length>40 || !Number.isSafeInteger(v.started) || v.started<=0)
           return fail('Résultat de course invalide.',400);
         history(user.id,'local-'+v.race,v.mode,v.circuit.trim(),v.result,Math.min(Date.now(),v.started));

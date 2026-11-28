@@ -119,7 +119,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
 .shell #replay-board{aspect-ratio:63.2/55.2}
 </style><style>.race-nav{display:flex;align-items:center;gap:14px;max-width:1100px;margin:auto;padding:6px 16px}.race-nav #forfeit{width:auto;min-height:36px;padding:5px 12px}</style><script src="atelier-core.js"></script><script src="profile.js"></script><script src="stats.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="manette.css"><script src="manette.js"></script></head>
 <body class="grid-scene">
-  <nav class="race-nav" aria-label="Navigation"><button type="button" class="back-button" id="home">Retour</button><button id="forfeit" type="button" hidden>Déclarer forfait</button></nav><main class="shell">
+  <nav class="race-nav" aria-label="Navigation"><button type="button" class="back-button" id="home">Retour</button><button id="forfeit" type="button" hidden>Déclarer forfait</button><div class="music-settings race-music"><button type="button" id="music-toggle" aria-pressed="true">Couper la musique</button><label for="music-volume">Volume</label><input id="music-volume" type="range" min="0" max="100" value="20"></div></nav><main class="shell">
     <header class="mast">
       
       <div><h1><a style="color:inherit;text-decoration:none" href="index.html" aria-label="Raceapp · Accueil">Raceapp</a></h1><p>Démo locale · 2 à 4 joueurs</p></div>
@@ -598,7 +598,8 @@ const pilotStyles=colors.map(color=>({color,shape:'circle'}));
 const launch = new URLSearchParams(location.search);
 const mode = launch.get('mode');
 const tutorial=mode==='tuto';
-const solo = tutorial||mode==='solo', ai = mode==='ia';
+const solo = tutorial||mode==='solo', ai = mode==='ia', relay=mode==='relay';
+if(relay){count.value='4';count.hidden=true;document.querySelector('label[for="driver-count"]').hidden=true;byId('lap-goal').value='2';byId('lap-goal').disabled=true;entry.querySelector('h2').textContent='Relais · 2 équipes de 2';entry.querySelector('p').textContent='Chaque équipe partage une voiture. Le second pilote prend le relais au passage de la ligne, avec la vitesse conservée.';}
 if(solo || ai){
   count.replaceChildren(new Option(solo?'1':'2',solo?'1':'2'));
   count.hidden=true;
@@ -687,7 +688,7 @@ function refreshNames() {
     const label = document.createElement('label');
     const field = document.createElement('input');
     label.htmlFor = field.id = 'driver-'+index;
-    label.textContent = 'Joueur '+(index+1);
+    label.textContent = relay ? 'Équipe '+(index<2?'A':'B')+' · Pilote '+(index%2+1) : 'Joueur '+(index+1);
     field.dataset.index = index;
     field.value = names[index];
     field.maxLength = 24;
@@ -699,7 +700,7 @@ function refreshNames() {
     const shape=document.createElement('select');shape.setAttribute('aria-label','Forme joueur '+(index+1));
     for(const [value,title] of [['circle','● Boule'],['cross','✚ Croix'],['square','■ Carré'],['triangle','▲ Triangle']])shape.add(new Option(title,value));
     shape.value=style.shape;shape.addEventListener('change',()=>style.shape=shape.value);
-    fields.append(label,field,color,shape);
+    fields.append(label,field);if(!relay || index%2===0)fields.append(color,shape);
   }
 }
 
@@ -712,10 +713,11 @@ function startRace() {
   const selectedCourse=seasonCourses[trackPicker.value];
   if(ai)prepareRoad(selectedCourse.nodes);
   stopReplay();
-  const players = Array.from(byId('names').querySelectorAll('input[data-index]'),(field,index) =>
+  let players = Array.from(byId('names').querySelectorAll('input[data-index]'),(field,index) =>
     ({...racer(field.value.trim() || 'Joueur '+(index+1),null,index,tutorial?ovalCourse:selectedCourse),...pilotStyles[index]}));
+  if(relay){const drivers=players;players=[0,2].map((i,team)=>({...racer('Équipe '+(team?'B':'A'),null,team,selectedCourse),...pilotStyles[i],pilots:[drivers[i].name,drivers[i+1].name]}));}
   const lapGoal = byId('lap-goal').value === '2' ? 2 : 1;
-  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,players,turn:0,you:0,round:1,state:'racing',winners:[],
+  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,relay,players,turn:0,you:0,round:1,state:'racing',winners:[],
     doubleConfirm:byId('double-confirm').checked };
   selected = null;
   camera = null;
@@ -1173,7 +1175,7 @@ function playFinishedReplay() {
     seq.timer = setTimeout(() => {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
       cancelFinishSequence();
-      if (replayAvailable() && !reduced) startReplay();
+      if (replayAvailable()) startReplay();
     }, 3000);
   }, 1500);
 }
@@ -1278,8 +1280,11 @@ function startReplay() {
     }
   };
   updateReplayControls();
-  scene.scrollIntoView({block:'start',behavior:'instant'});
-  run.frame = requestAnimationFrame(run.tick);
+  run.frame = requestAnimationFrame(timestamp => {
+    if(replayRun!==run)return;
+    try{scene.scrollIntoView({block:'center',behavior:'auto'});}catch{scene.scrollIntoView();}
+    run.tick(timestamp);
+  });
 }
 
 function bindReplay() {
@@ -1314,9 +1319,10 @@ function layoutRaceControls(racing) {
   }
 }
 
+function activePilot(p){return p.pilots?.[Math.min(p.laps??0,1)] ?? p.name;}
 function render(){
   byId('forfeit').hidden=room?.state!=='racing'||solo;
-  if(room)recordRace(room,tutorial?'Tutoriel':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
+  if(room)recordRace(room,tutorial?'Tutoriel':relay?'Relais':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
   entry.hidden = Boolean(room);
   game.hidden = !room;
   const racing = room?.state === 'racing';
@@ -1349,7 +1355,7 @@ function render(){
     const marker = document.createElement('i');
     marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
-    name.textContent = player.name+(player.forfeit?' · Forfait':'');
+    name.textContent = player.name+(room.relay?' · '+activePilot(player):'')+(player.forfeit?' · Forfait':'');
     const speed = document.createElement('span');
     speed.textContent = room.state === 'lobby' ? (index === 0 ? 'Hôte' : 'Prêt') :
       'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));
@@ -1369,7 +1375,7 @@ function render(){
   const lastLap = room.state === 'racing' ? room.lastLap : null;
   lapNotice.hidden = !lastLap;
   lapNotice.textContent = lastLap ?
-    `${room.players[lastLap.index].name} boucle le tour ${lastLap.laps}/${room.lapGoal}.` : '';
+    room.relay ? `${room.players[lastLap.index].name} : relais transmis à ${activePilot(room.players[lastLap.index])} !` : `${room.players[lastLap.index].name} boucle le tour ${lastLap.laps}/${room.lapGoal}.` : '';
   const completedRounds = room.state === 'finished' ? room.round : room.round-1;
   roundCount.hidden = room.state === 'lobby';
   roundCount.textContent = `Manches terminées · ${completedRounds}`;
@@ -1396,9 +1402,9 @@ function render(){
     status.textContent = solo ? 'Course terminée en '+room.round+' manches' : room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
     const distance = Math.round(room.players[room.winners[0]].finish*100)/100;
     hint.textContent = room.byForfeit?'Victoire par forfait.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
-    if (!room.players.some(p=>p.forfeit) && room.you === 0) showButton('Rejouer','restart');
+    if (!room.players.some(p=>p.forfeit)) showButton('Rejouer','restart');
   } else {
-    status.textContent = 'Au tour de '+active.name;
+    status.textContent = 'Au tour de '+activePilot(active)+(room.relay?' · '+active.name:'');
     const canMove = choices.some(choice => !choice.blocked);
     hint.textContent = '';
     if (myTurn) {
@@ -1489,7 +1495,7 @@ function exitLocal(e){e.preventDefault();
       forfeitRace(room,ai||solo?0:room.turn);
       // Quitter arrête la course sur cet appareil pour tous les sièges.
       if(room.owner && room.state==='racing')room.players[0].forfeit=true;
-      recordRace(room,ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
+      recordRace(room,relay?'Relais':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
     }
   }
   if (e.currentTarget === byId('home')) {
@@ -1509,5 +1515,6 @@ RaceProfile.ready.then(()=>{if(!room)refreshNames()});
 if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else render();
 
 </script>
+<script src="music.js"></script>
 </body>
 </html>

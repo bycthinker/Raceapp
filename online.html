@@ -122,7 +122,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
 .local-choice:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
 </style></head>
 <body class="grid-scene">
-  <nav class="race-nav" aria-label="Navigation"><button type="button" class="back-button" id="home">Retour</button><button id="forfeit" type="button" hidden>Déclarer forfait</button></nav><main class="shell">
+  <nav class="race-nav" aria-label="Navigation"><button type="button" class="back-button" id="home">Retour</button><button id="forfeit" type="button" hidden>Déclarer forfait</button><div class="music-settings race-music"><button type="button" id="music-toggle" aria-pressed="true">Couper la musique</button><label for="music-volume">Volume</label><input id="music-volume" type="range" min="0" max="100" value="20"></div></nav><main class="shell">
     <header class="mast">
       
       <div><h1><a style="color:inherit;text-decoration:none" href="index.html" aria-label="Raceapp · Accueil">Raceapp</a></h1><p>Course en ligne · 2 à 4 joueurs</p></div>
@@ -185,4 +185,4 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
       </section>
     </div>
   </main>
-<script type="module" src="/app.mjs"></script></body></html>
+<script type="module" src="/app.mjs"></script><script src="music.js"></script></body></html>

@@ -81,3 +81,7 @@ Ouvrir l’adresse HTTPS habituelle du jeu. L’option **Commandes à la manette
 | Boutons pendant la course | **X** permet de rejoindre les boutons de zoom, de retour ou de forfait. B ou X ramène à la grille. |
 
 En local à plusieurs, passer la manette au pilote suivant après chaque coup. Les règles, le délai du jeu en direct et les données de la version 0.2 sont conservés. Le dessin libre dans l’atelier se fait au tactile, à la souris ou au stylet.
+
+## Musique et relais (0.5)
+Le jingle est une séquence de notes originale synthétisée par Web Audio dans `music.js`, sans échantillon ni enregistrement tiers. Le volume et l’activation sont conservés sur l’appareil. Les navigateurs peuvent exiger une première interaction avant de jouer le son.
+Le mode Relais local oppose deux équipes de deux pilotes. Une voiture par équipe, deux tours, le second pilote reprend la position et la vitesse au premier passage de la ligne. Les statistiques distinguent le mode Relais. Le championnat et le relais en ligne ne sont pas encore implémentés.

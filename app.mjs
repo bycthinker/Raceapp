@@ -573,7 +573,7 @@ function playFinishedReplay() {
     seq.timer = setTimeout(() => {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
       cancelFinishSequence();
-      if (replayAvailable() && !reduced) startReplay();
+      if (replayAvailable()) startReplay();
     }, 3000);
   }, 1500);
 }
@@ -678,8 +678,11 @@ function startReplay() {
     }
   };
   updateReplayControls();
-  scene.scrollIntoView({block:'start',behavior:'instant'});
-  run.frame = requestAnimationFrame(run.tick);
+  run.frame = requestAnimationFrame(timestamp => {
+    if(replayRun!==run)return;
+    try{scene.scrollIntoView({block:'center',behavior:'auto'});}catch{scene.scrollIntoView();}
+    run.tick(timestamp);
+  });
 }
 
 function bindReplay() {
