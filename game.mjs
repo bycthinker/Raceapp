@@ -132,7 +132,7 @@ function seasonEdges(nodes,sx,sy){
   function area(ring){return Math.abs(ring.reduce((sum,[x,y],i)=>{const [a,b]=ring[(i+1)%ring.length];return sum+x*b-y*a},0))}
   return sides.sort((a,b)=>area(b)-area(a));
 }
-const seasonCourses=Object.fromEntries(seasonDefinitions.map(d=>[d.id,buildSeasonCourse(d)]));
+const seasonCourses={r10:RaceAtelier.hightland()};
 function fillCoursePicker(picker){
   for(const course of Object.values(seasonCourses))picker.add(new Option(course.name,course.id));
   const group=document.createElement('optgroup');group.label='Mes circuits';

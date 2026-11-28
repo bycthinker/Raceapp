@@ -25,8 +25,9 @@ function view(room, token) {
   const you = room.players.findIndex(player => player.token === token);
   return { ...room, you, host:hostSeat(room), players:room.players.map(({token,accountId,...player}) => ({...player,member:Boolean(accountId)})) };
 }
+function appearance(shape,color){return {shape:['circle','cross','square','triangle'].includes(shape)?shape:'circle',...(/^#[0-9a-f]{6}$/i.test(color)?{color}:{})};}
 function resetDriver(driver,index,room) {
-  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId};
+  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,...appearance(driver.shape,driver.color)};
 }
 
 export async function api(request, store, user=null) {
@@ -38,7 +39,7 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color } = await request.json();
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=store.official(course);
@@ -50,7 +51,7 @@ export async function api(request, store, user=null) {
       }else if(Object.hasOwn(seasonCourses,course)&&!design)selected=seasonCourses[course];
       else throw new GameError('Circuit inconnu.');
       const newToken = crypto.randomUUID();
-      const player = {...racer(user.name,newToken,0,selected),accountId:user.id};
+      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
@@ -86,9 +87,9 @@ export async function api(request, store, user=null) {
       if (memberSeat) return json({room:view(room,memberSeat.token),token:memberSeat.token});
       if (you >= 0) return json({ room:view(room,token),token });
       if (room.state !== 'lobby' || room.players.length >= 4) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
-      const { name } = await request.json();
+      const { name,shape,color } = await request.json();
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,...appearance(shape,color)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();

@@ -200,7 +200,7 @@ globalThis.RacePad = (() => {
   }
 
   function sample(pad) {
-    const down=i=>Boolean(pad.buttons[i]?.pressed);
+    const down=i=>Boolean(pad.buttons[i]?.pressed || pad.buttons[i]?.value>.5);
     const axis=v=>Math.abs(v)>.55 ? Math.sign(v) : 0;
     const dpad=[12,13,14,15].some(down);
     return {x:dpad ? Number(down(15))-Number(down(14)) : axis(pad.axes[0]||0),
@@ -217,18 +217,18 @@ globalThis.RacePad = (() => {
   }
   function poll() {
     frame=0;
-    if(document.hidden || !document.hasFocus() || !enabled || !navigator.getGamepads)return;
+    if(document.hidden || !enabled || !navigator.getGamepads)return;
     let pads;
     try {pads=Array.from(navigator.getGamepads()).filter(p=>p && p.connected!==false);}
-    catch {unavailable=true;status();return;}
+    catch {unavailable=true;status();retry=setTimeout(wake,1000);return;}
     unavailable=false;
-    const supported=pads.filter(p=>p.mapping==='standard');
+    const supported=pads.filter(p=>p.mapping==='standard' || (/xbox|xinput|microsoft|045e/i.test(p.id) && p.buttons.length>=6 && p.axes.length>=2) || (p.buttons.length>=16 && p.axes.length>=2));
     connected=supported.length>0;nonstandard=pads.length>supported.length;
     // Relâcher puis presser après branchement, retour sur l’onglet ou changement de page.
     let action;
     for (const pad of supported) {
       const now=sample(pad),old=previous.get(pad.index);
-      if(old && old.id===pad.id && !action)action=edge(now,old.state);
+      if(!action)action=edge(now,old && old.id===pad.id ? old.state : {});
       previous.set(pad.index,{id:pad.id,state:now});
     }
     for(const index of previous.keys())if(!supported.some(p=>p.index===index))previous.delete(index);
@@ -258,12 +258,20 @@ globalThis.RacePad = (() => {
     status();wake();
     window.addEventListener('gamepadconnected',wake);
     window.addEventListener('gamepaddisconnected',event=>{previous.delete(event.gamepad.index);wake();});
-    window.addEventListener('focus',wake);window.addEventListener('blur',suspend);
+    window.addEventListener('focus',wake);
     window.addEventListener('pageshow',event=>event.persisted ? syncPreference(preference()) : wake());
     window.addEventListener('storage',event=>{if(event.key===pref || event.key===null)syncPreference(preference());});
     window.addEventListener('pagehide',suspend);
     document.addEventListener('visibilitychange',()=>document.hidden?suspend():wake());
-    document.addEventListener('pointerdown',()=>{if(!typing)clearPadUI();},true);
+    document.addEventListener('pointerdown',()=>{if(!typing)clearPadUI();wake();},true);
+    // Edge sur console peut exposer les boutons sous forme d'événements clavier.
+    window.addEventListener('keydown',e=>{
+      if(!enabled || connected || e.repeat || !/Xbox/i.test(navigator.userAgent) || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName))return;
+      const directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+      const xy=directions[e.key];
+      const action=xy?{type:'direction',x:xy[0],y:xy[1]}:e.key==='Enter'||e.key==='GamepadA'?{type:'accept'}:e.key==='Escape'||e.key==='GamepadB'?{type:'cancel'}:null;
+      if(action){e.preventDefault();e.stopImmediatePropagation();dispatch(action);}
+    },true);
   }
   document.addEventListener('DOMContentLoaded',init);
   return {bindRace(adapter){race=adapter;}};

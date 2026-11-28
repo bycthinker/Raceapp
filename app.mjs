@@ -339,10 +339,27 @@ function drawSurface(course, target = board) {
   });
 }
 
+function pilotColor(index){return room?.players?.[index]?.color || colors[index];}
+function pilotMarker(driver,index,active){
+  const r=driver === active ? .37 : .29;
+  const attrs={fill:pilotColor(index),stroke:'#102029','stroke-width':.09};
+  const g=svg('g',{transform:'translate('+driver.x+' '+driver.y+')'});
+  switch(driver.shape){
+    case 'cross': svg('path',{...attrs,d:'M '+(-r/3)+' '+(-r)+' H '+r/3+' V '+(-r/3)+' H '+r+' V '+r/3+' H '+r/3+' V '+r+' H '+(-r/3)+' V '+r/3+' H '+(-r)+' V '+(-r/3)+' H '+(-r/3)+' Z'},g);break;
+    case 'square': svg('rect',{...attrs,x:-r,y:-r,width:2*r,height:2*r},g);break;
+    case 'triangle': svg('path',{...attrs,d:'M 0 '+(-r)+' L '+r+' '+r+' H '+(-r)+' Z'},g);break;
+    default: svg('circle',{...attrs,cx:0,cy:0,r},g);
+  }
+}
+function directionPosition(view,endpoints){
+  if(!(room?.replay?.length || room?.round>1 || room?.players?.some(p=>p.trail.length>1)))return view.mid;
+  const dx=endpoints.x2-endpoints.x1,dy=endpoints.y2-endpoints.y1,len=Math.hypot(dx,dy)||1;
+  return [endpoints.x2+dx/len*1.1,endpoints.y2+dy/len*1.1];
+}
 function draw(active, choices) {
   board.replaceChildren();
   const course=room?courseFor(room):seasonCourses[trackPicker.value];
-  byId('circuit-title').textContent=course.name ?? 'Mainland';
+  byId('circuit-title').textContent=course.name ?? 'Hightland';
   const {width,height,start,finish,grid:startingPositions} = course;
   if (zoom && active) {
     const [zoomWidth,zoomHeight] = pinchSize ?? zoomSizes[zoom];
@@ -365,7 +382,7 @@ function draw(active, choices) {
         svg('line',{...view.stripe(side*.13),stroke:'#f2eee2','stroke-width':.26,
           'stroke-dasharray':'.26 .26','stroke-dashoffset':side < 0 ? 0 : .26});
       }
-      const translate=view.mid,angle=view.angle;
+      const translate=directionPosition(view,endpoints),angle=view.angle;
       svg('path',{d:'M .7 0 H 2.7 m -.65 -.5 .65 .5 -.65 .5',transform:`translate(${translate.join(' ')}) rotate(${angle})`,
         fill:'none',stroke:color,'stroke-width':.24,'stroke-linecap':'round','stroke-linejoin':'round'});
     } else {
@@ -386,15 +403,14 @@ function draw(active, choices) {
     const trail = driver.trail.slice(driver.lapTrailStart ?? 0);
     const visibleLine = driver.lapOrigin ? [driver.lapOrigin,...trail] : trail;
     svg('polyline',{ points:visibleLine.map(point => point.join(',')).join(' '), fill:'none',
-      stroke:colors[index],'stroke-width':.14,'stroke-linejoin':'round',opacity:.74 });
+      stroke:pilotColor(index),'stroke-width':.14,'stroke-linejoin':'round',opacity:.74 });
     for (const [x,y] of trail.slice(0,-1)) {
-      svg('path',{ d:`M ${x-.12} ${y-.12} l .24 .24 m -.24 0 l .24 -.24`, stroke:colors[index],'stroke-width':.07 });
+      svg('path',{ d:`M ${x-.12} ${y-.12} l .24 .24 m -.24 0 l .24 -.24`, stroke:pilotColor(index),'stroke-width':.07 });
     }
   });
   drivers.forEach((driver,index) => {
     if(driver.forfeit)return;
-    svg('circle',{cx:driver.x,cy:driver.y,r:driver===active ? .37 : .29,
-      fill:colors[index],stroke:'#102029','stroke-width':.09});
+    pilotMarker(driver,index,active);
   });
   if (active && selected && choices.some(m=>!m.blocked && m.x===selected.x && m.y===selected.y)) {
     svg('line',{class:'pad-line',x1:active.x,y1:active.y,x2:selected.x,y2:selected.y,
@@ -402,7 +418,7 @@ function draw(active, choices) {
   }
   for (const choice of choices) {
     const attributes = { transform:`translate(${choice.x} ${choice.y})` };
-    const color = choice.blocked ? '#a6b2b7' : colors[room.turn];
+    const color = choice.blocked ? '#a6b2b7' : pilotColor(room.turn);
     const chosen = choice.x === selected?.x && choice.y === selected?.y;
     if (!choice.blocked) Object.assign(attributes,{
       class:'choice',role:'button',tabindex:0,'aria-label':`Case ${choice.x}, ${choice.y}, vitesse ${choice.speed}${choice.offTrack ? ', hors piste' : ''}`,
@@ -463,7 +479,7 @@ function drawMinimap(course) {
   svg('rect',{id:'map-frame',fill:'#e7f5ef','fill-opacity':.10,stroke:'#e7f5ef','stroke-width':.45},map);
   room.players.forEach((player,index) => {
     svg('circle',{id:'map-car-'+index,cx:player.x,cy:player.y,r:index === room.turn ? 1.05 : .77,
-      fill:colors[index],stroke:'#152729','stroke-width':.24},map);
+      fill:pilotColor(index),stroke:'#152729','stroke-width':.24},map);
   });
   syncMapFrame();
 }
@@ -553,7 +569,7 @@ function playFinishedReplay() {
     content.querySelector('h2').textContent = winners.length > 1 ? 'ÉGALITÉ' : winners.length ? 'VICTOIRE !' : 'COURSE TERMINÉE';
     const names = content.querySelector('p');
     names.textContent = winners.map(i=>race.players[i]?.name).filter(Boolean).join(' et ');
-    if(winners.length===1) names.style.color = colors[winners[0]];
+    if(winners.length===1) names.style.color = pilotColor(winners[0]);
     seq.timer = setTimeout(() => {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
       cancelFinishSequence();
@@ -631,7 +647,7 @@ function startReplay() {
   const finishLine=RaceAtelier.gateView(finish).stripe();
   svg('line',{...finishLine,stroke:'#f2eee2','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
   const players = room.players;
-  const cars = players.map((_,index) => drawFormulaCar(scene,colors[index]));
+  const cars = players.map((_,index) => drawFormulaCar(scene,pilotColor(index)));
   const paths = players.map(player => makeReplayPath(player.trail));
   const moves = Math.max(...paths.map(path => path.moves));
   const duration = Math.max(1400,Math.min(16000,moves*235));
@@ -733,7 +749,7 @@ function render() {
     const row = document.createElement('li');
     row.classList.toggle('active',player===active);
     const marker = document.createElement('i');
-    marker.style.backgroundColor = colors[index];
+    marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
     name.textContent = player.name+(player.forfeit?' · Forfait':'');
     const speed = document.createElement('span');
@@ -812,7 +828,7 @@ entry.addEventListener('submit',event => {
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value)},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });

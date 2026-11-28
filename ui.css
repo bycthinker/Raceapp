@@ -43,9 +43,7 @@ button.back-button {
 button.back-button:hover { background: #304639; border-color: #beec89; }
 button.back-button:focus-visible { outline: 3px solid #d3f797; outline-offset: 3px; }
 button.back-button:active { transform: translateY(1px); }
-@media (prefers-reduced-motion: reduce) {
-  .grid-scene::before { animation: none; }
-}
+
 .profile-page { max-width:520px; margin:4vh auto; padding:20px; }
 .profile-page h1 { margin:20px 0 8px; }
 .profile-page #auth { display:grid; gap:7px; margin:18px 0; }

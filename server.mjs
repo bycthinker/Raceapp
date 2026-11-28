@@ -25,7 +25,7 @@ const store = {
     try {
       const changed=update.run(room.revision,JSON.stringify(room),room.code,room.revision-1).changes===1;
       if (changed && room.raceId && room.started) {
-        const name=room.design?.name || courseFor(room).name || 'Mainland';
+        const name=room.design?.name || courseFor(room).name || 'Hightland';
         room.players.forEach((p,i)=>{
           if (!p.accountId) return;
           const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':
@@ -51,6 +51,7 @@ const files = new Map([
   ['/ui.css',['ui.css','text/css']],
   ['/home.css',['home.css','text/css']],
   ['/mainland.svg',['mainland.svg','image/svg+xml']],
+  ['/hightland.svg',['hightland.svg','image/svg+xml']],
   ['/guide.css',['guide.css','text/css']],
   ['/stats.js',['stats.js','text/javascript']],
   ['/atelier',['atelier.html','text/html; charset=utf-8']],
