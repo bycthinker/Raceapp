@@ -1,4 +1,41 @@
 globalThis.RaceReward={
+ visibleAnimation(element,duration,valid,draw){
+   return new Promise(resolve=>{
+     let elapsed=0,last=null;
+     function tick(now){
+       if(!valid()||!element.isConnected){resolve(false);return;}
+       const r=element.getBoundingClientRect();
+       const covered=document.getElementById('shell-status');
+       const visible=!document.hidden&&(!covered||covered.hidden)&&r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight;
+       if(visible){if(last!==null)elapsed+=Math.min(50,Math.max(0,now-last));last=now;}
+       else last=null;
+       const t=Math.min(1,elapsed/duration);
+       draw(t);
+       if(t>=1)resolve(true);else requestAnimationFrame(tick);
+     }
+     requestAnimationFrame(tick);
+   });
+ },
+ flag(container,valid){
+   // Draw a real moving checkerboard using a canvas; avoid SMIL/browser timing differences.
+   container.replaceChildren();
+   const canvas=document.createElement('canvas');canvas.className='finish-flag-canvas';canvas.width=640;canvas.height=440;canvas.setAttribute('aria-hidden','true');
+   const h=document.createElement('h2');h.textContent='FIN DE COURSE';container.append(canvas,h);
+   const ctx=canvas.getContext('2d');
+   if(!ctx)return this.visibleAnimation(container,2200,valid,()=>{});
+   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+   function paint(t){
+     ctx.clearRect(0,0,640,440);
+     ctx.strokeStyle='#e2e8e4';ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(100,35);ctx.lineTo(100,410);ctx.stroke();
+     const wave=(x,y)=>y+(reduced?0:20*Math.sin(x/72-t*Math.PI*6)*x/420);
+     for(let row=0;row<5;row++)for(let col=0;col<8;col++){
+       const x=col*52,y=50+row*52;
+       ctx.fillStyle=(row+col)%2?'#171b1b':'#f7f7f3';
+       ctx.beginPath();ctx.moveTo(110+x,wave(x,y));ctx.lineTo(110+x+52,wave(x+52,y));ctx.lineTo(110+x+52,wave(x+52,y+52));ctx.lineTo(110+x,wave(x,y+52));ctx.closePath();ctx.fill();
+     }
+   }
+   paint(0);return this.visibleAnimation(canvas,2200,valid,paint);
+ },
  recap(container,race,ordered,perspective){
    const winners=race.winners||[], tied=winners.length>1;
    const ranking=[...ordered].sort((a,b)=>Number(winners.includes(b.index))-Number(winners.includes(a.index))||Number(Boolean(a.player.forfeit))-Number(Boolean(b.player.forfeit))||a.rank-b.rank);
@@ -30,7 +67,7 @@ globalThis.RaceReward={
  async show(container,race,online,valid,{tutorial=false}={}){
    if(tutorial)return false;
    const pilots=online?(race.players[race.you]?.member?[{name:race.players[race.you].name}]:[]):(race.participants||[]).filter(p=>p.account?.user).map(p=>({name:p.name,seat:p.account.seat,owner:p.account.user.id}));
-   const section=document.createElement('section');section.className='finish-xp';container.append(section);
+   const section=document.createElement('section');section.className='finish-xp';container.prepend(section);container.scrollTop=0;
    const heading=document.createElement('h3');heading.textContent='EXPÉRIENCE GAGNÉE';section.append(heading);
    if(!pilots.length){const msg=document.createElement('p');msg.textContent='Mode invité · Connecte-toi pour gagner des XP.';section.append(msg);return true;}
    const blocks=pilots.map(p=>{const el=document.createElement('div');el.className='reward-row';el.textContent=p.name+' · Synchronisation…';section.append(el);return el;});
@@ -56,21 +93,18 @@ globalThis.RaceReward={
      const fraction=p=>p.next?Math.max(0,Math.min(1,(p.xp-p.floor)/(p.next-p.floor))):1;
      old.style.width=(fraction(before)*100)+'%';fill.style.left=(fraction(before)*100)+'%';fill.style.width='0%';
      const legend=document.createElement('small');legend.className='reward-legend';legend.innerHTML='<span class="reward-key-old">XP acquis</span><span class="reward-key-new">XP de cette course</span>';el.append(legend);
-     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:2400,t0=performance.now()+400;
+     const duration=3600;
      const thresholds=[[1,0,'Rookie'],[5,1000,'Amateur'],[10,3500,'Challenger'],[20,10000,'Pro Driver'],[35,25000,'Elite'],[50,50000,'Master'],[75,100000,'Champion'],[100,200000,'Legend']];
      function at(xp){for(let j=0;j<thresholds.length-1;j++){const [a,x,title]=thresholds[j],[b,y]=thresholds[j+1];if(xp>=y)continue;const level=a+Math.floor((xp-x)*(b-a)/(y-x));return {xp,level,title,floor:Math.ceil(x+(level-a)*(y-x)/(b-a)),next:Math.ceil(x+(level+1-a)*(y-x)/(b-a))};}return {xp,level:100,title:'Legend',floor:200000,next:null};}
-     await new Promise(resolve=>{
-     function animate(now){
-       if(!valid()){resolve();return;}
-       const t=duration?Math.max(0,Math.min(1,(now-t0)/duration)):1, value=at(Math.round(before.xp+(after.xp-before.xp)*t));
+     // Ensure the bar is in the visible area before starting. On a small screen
+     // place the XP section first so the animation is not below the fold.
+     await this.visibleAnimation(section,duration+650,valid,progress=>{
+       const t=Math.max(0,Math.min(1,(progress*(duration+650)-650)/duration));
+       const value=at(Math.round(before.xp+(after.xp-before.xp)*t));
        amount.textContent=value.xp.toLocaleString('fr-BE')+' / '+(value.next?.toLocaleString('fr-BE')??'MAX')+' XP';
        label.textContent=(value.level>before.level?'NIVEAU SUPÉRIEUR ! · ':'')+'Niveau '+value.level+' · '+value.title;
-       const base=value.level===before.level?fraction(before):0;
-       const total=fraction(value);
+       const base=value.level===before.level?fraction(before):0,total=fraction(value);
        old.style.width=(base*100)+'%';fill.style.left=(base*100)+'%';fill.style.width=(Math.max(0,total-base)*100)+'%';
-       if(t<1)requestAnimationFrame(animate);else resolve();
-     }
-     requestAnimationFrame(animate);
      });
      if(!p.seat&&RaceProfile.user)RaceProfile.progress=after;
    }));

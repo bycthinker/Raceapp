@@ -618,14 +618,11 @@ function playFinishedReplay() {
   const content = document.createElement('div');
   content.className = 'finish-content';
   overlay.append(content);
-  // A fixed pole and a waving cloth, animated by SVG paths rather than rotating the flag.
-  const flag = `<svg viewBox="0 0 160 110" aria-hidden="true"><defs><pattern id="finish-checks" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="white"/><path d="M0 0h12v12H0z M12 12h12v12H12z" fill="#171717"/></pattern></defs><path d="M19 8V103" stroke="#ddd" stroke-width="5" stroke-linecap="round"/><path fill="url(#finish-checks)" d="M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z">${reduced?'':`<animate attributeName="d" dur="0.85s" repeatCount="indefinite" values="M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z;M22 12 Q52 24 82 12 T142 12 L142 68 Q112 56 82 68 T22 68Z;M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z"/>`}</path></svg>`;
-  content.innerHTML = flag+'<h2>FIN DE COURSE</h2>';
   document.body.append(overlay);
-  const seq = {overlay,timer:0};
-  finishSequence = seq;
-  const valid = () => finishSequence === seq && room?.state === 'finished' && (room.raceId ?? room.code) === (race.raceId ?? race.code);
-  seq.timer = setTimeout(() => {
+  const seq={overlay,timer:0};
+  finishSequence=seq;
+  const valid=()=>overlay.isConnected&&finishSequence===seq&&room?.state==='finished'&&(room.raceId??room.code)===(race.raceId??race.code);
+  RaceReward.flag(content,valid).then(()=>{
     if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
     const winners=race.winners||[];
     const perspective=race.you;
@@ -648,7 +645,7 @@ function playFinishedReplay() {
         const msg=document.createElement('p');msg.textContent='XP en attente de synchronisation.';content.append(msg,next);next.disabled=false;next.focus({preventScroll:true});
       });
     },1800);
-  }, 1500);
+  }).catch(error=>{console.error('Drapeau:',error);if(valid())cancelFinishSequence();});
 }
 
 function makeReplayPath(trail) {
