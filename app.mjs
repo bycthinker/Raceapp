@@ -9,6 +9,8 @@ const game = byId('game');
 const message = byId('message');
 const primary = byId('primary');
 const inviteCode = new URL(location.href).searchParams.get('salle') ?? '';
+const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
+if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
@@ -940,15 +942,15 @@ byId('invite').addEventListener('click',async () => {
   const url = new URL(location.href);
   url.searchParams.set('salle',room.code);
   try {
-    await navigator.clipboard.writeText(url.href);
+    await navigator.clipboard.writeText(window.RaceView?RaceView.publicURL(url.href):url.href);
     notice('Lien d’invitation copié.');
   } catch {
-    notice('Lien d’invitation · '+url.href);
+    notice('Lien d’invitation · '+(window.RaceView?RaceView.publicURL(url.href):url.href));
   }
 });
 async function exitRoom(event){
   event?.preventDefault();
-  if(!room){location.href='index.html';return;}
+  if(!room){goScreen('index.html');return;}
   if(pending)return;
   if(room.state==='racing' && !confirm('Quitter cette course et déclarer forfait ?'))return;
   if(room.state==='racing'||room.state==='lobby'){
@@ -965,7 +967,7 @@ async function exitRoom(event){
   localStorage.removeItem(identityKey('cq-last'));
   history.replaceState(null,'',location.pathname);
   notice();
-  location.href='index.html';
+  goScreen('index.html');
 }
 for(const id of ['leave','forfeit','home'])byId(id).onclick=exitRoom;
 document.querySelector('.mast a').onclick=exitRoom;

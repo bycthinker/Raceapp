@@ -1718,6 +1718,8 @@ byId('forfeit').onclick=()=>{
   forfeitRace(room,i);room.you=ai?0:room.turn;selected=null;camera=null;render();
   if(room.state==='finished') playFinishedReplay();
 };
+function goScreen(url){if(window.RaceView)RaceView.navigate(url);else location.href=url;}
+if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
 function exitLocal(e){e.preventDefault();
   if(room?.state==='racing'){
     if(!confirm(solo?'Quitter cette course ?':'Quitter la partie sur cet écran et enregistrer le forfait ?'))return;
@@ -1729,14 +1731,14 @@ function exitLocal(e){e.preventDefault();
     }
   }
   if (e.currentTarget === byId('home')) {
-    if (tutorial) { location.href = 'tutorial.html#ovale'; return; }
+    if (tutorial) { goScreen('tutorial.html#ovale'); return; }
     if (launch.get('from') === 'atelier') {
-      location.href = 'atelier.html?circuit=' + encodeURIComponent(launch.get('circuit') || '');
+      goScreen('atelier.html?circuit=' + encodeURIComponent(launch.get('circuit') || ''));
       return;
     }
-    if (launch.get('from') === 'online') { location.href = 'online.html'; return; }
+    if (launch.get('from') === 'online') { goScreen('online.html'); return; }
   }
-  location.href = 'index.html';
+  goScreen('index.html');
 }
 byId('home').onclick=exitLocal;document.querySelector('.mast a').onclick=exitLocal;
 byId('leave').onclick=exitLocal;

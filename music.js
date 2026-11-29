@@ -2,6 +2,8 @@
 let audio,timer,gain,next=0,step=0,starting=false,phase=0,anchor=0;
 const button=document.getElementById('music-toggle'),volume=document.getElementById('music-volume');
 if(!button||!volume)return;
+let shared;try{if(parent!==window)shared=parent.RaceAudio;}catch{}
+if(shared?.bindControls){globalThis.RaceAudio=shared;shared.bindControls(button,volume,document);return;}
 const notes=[60,64,67,72,67,64,62,67,65,69,72,77,72,69,67,62,57,60,64,69,64,60,62,64,55,59,62,67,62,59,57,59];
 const beat=.28,loop=notes.length*beat;
 let wanted=true,resultPlayingUntil=0;
@@ -34,7 +36,19 @@ async function start(){
  }catch{}finally{starting=false;}
 }
 function stop(){save();clearInterval(timer);timer=null;if(audio?.state==='running')audio.suspend().catch(()=>{});}
-globalThis.RaceAudio={result(kind){
+globalThis.RaceAudio={
+ bindControls(b,v,doc){
+   const refresh=()=>{b.textContent=wanted?'Couper la musique':'Activer la musique';b.setAttribute('aria-pressed',String(wanted));v.value=volume.value;};
+   refresh();
+   b.addEventListener('click',()=>{button.click();refresh();});
+   v.addEventListener('input',()=>{volume.value=v.value;volume.dispatchEvent(new Event('input'));});
+   const activate=e=>{if(e.target!==b&&wanted)start();};
+   for(const event of ['pointerdown','pointerup','touchend','keydown','click'])doc.addEventListener(event,activate,{capture:true,passive:true});
+   doc.defaultView.addEventListener('pageshow',refresh);
+   doc.defaultView.addEventListener('storage',refresh);
+   start();
+ },
+ result(kind){
  if(!wanted||!audio||audio.state!=='running'||document.hidden)return;
  const now=audio.currentTime+.025;if(now<resultPlayingUntil)return;
  const sequence=kind==='win'?[67,72,76,79,84]:kind==='loss'?[67,65,62,57]:[60,65,67,72];

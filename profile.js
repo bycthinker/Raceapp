@@ -28,7 +28,8 @@ globalThis.RaceProfile = (() => {
   profile.request=request;
   profile.accountLink=()=>{
     const target=new URL('compte.html',location.href);
-    target.searchParams.set('retour',location.pathname+location.search);
+    const here=new URL(window.RaceView?RaceView.publicURL(location.href):location.href);
+    target.searchParams.set('retour',here.pathname+here.search);
     return target.href;
   };
   document.addEventListener('DOMContentLoaded',async()=>{

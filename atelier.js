@@ -138,7 +138,7 @@ $('test').onclick=()=>{
   const url=new URL('local.html',location.href);
   url.search=new URLSearchParams({mode:'solo',from:'atelier',circuit:draft.id});
   if(location.protocol==='file:')url.hash='dessin='+encodeURIComponent(JSON.stringify(saved));
-  location.href=url.href;
+  if(window.RaceView)RaceView.navigate(url.href);else location.href=url.href;
 };
 function openDraft(d){if(dirty&&!confirm('Abandonner les modifications non enregistrées ?'))return false;draft=d;history=[];selected=segment=-1;dirty=false;mode=d.closed?'edit':'pen';$('name').value=d.name;redraw();hint(d.closed?'Sélectionne un virage à retoucher.':'Maintiens le clic et dessine. Reviens au point de départ pour fermer le circuit.');return true}
 $('export').onclick=()=>{

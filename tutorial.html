@@ -21,5 +21,5 @@ function draw(){
  else{art+='<rect x="126" width="12" y="24" height="96" fill="url(#flag)"/><path d="M210 72H72l14 -10m-14 10 14 10" fill="none" stroke="#b9ee94" stroke-width="4"/>'+dot(72,72,6,'#b9ee94');}
  document.querySelector('#diagram').innerHTML=art;document.querySelector('#back').disabled=!i;document.querySelector('#next').textContent=i===4?'Piloter sur l’ovale':'Suivant';
 }
-document.querySelector('#back').onclick=()=>{if(i)i--;draw()};document.querySelector('#next').onclick=()=>{if(i===4)location.href='local.html?mode=tuto';else{i++;draw()}};draw();
+document.querySelector('#back').onclick=()=>{if(i)i--;draw()};document.querySelector('#next').onclick=()=>{if(i===4){if(window.RaceView)RaceView.navigate('local.html?mode=tuto');else location.href='local.html?mode=tuto';}else{i++;draw()}};draw();
 </script><script src="music.js"></script></body></html>

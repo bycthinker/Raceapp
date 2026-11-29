@@ -34,13 +34,13 @@
     event.preventDefault();el('submit').disabled=true;
     try {
       await profile.request('/api/account/'+action,{name:el('handle').value,password:el('password').value});
-      location.replace(back.href);
+      (window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href));
     } catch(error) {el('feedback').textContent=error.message;}
     finally {el('submit').disabled=false;}
   };
   el('guest').onclick=async()=>{
     el('guest').disabled=true;
-    try { if (user) await profile.request('/api/account/logout',{});location.replace(back.href); }
+    try { if (user) await profile.request('/api/account/logout',{});(window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href)); }
     catch(error){el('feedback').textContent=error.message;el('guest').disabled=false;}
   };
 })();

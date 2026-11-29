@@ -53,6 +53,8 @@ const files = new Map([
   ['/stats',['stats.html','text/html; charset=utf-8']],
   ['/manette.js',['manette.js','text/javascript']],
   ['/music.js',['music.js','text/javascript']],
+  ['/router.js',['router.js','text/javascript']],
+  ['/view-bridge.js',['view-bridge.js','text/javascript']],
   ['/manette.css',['manette.css','text/css']],
   ['/profile.js',['profile.js','text/javascript']],
   ['/Raceapp-Createur-de-circuits.html',['Raceapp-Createur-de-circuits.html','text/html; charset=utf-8']],
@@ -117,10 +119,21 @@ createServer(async (incoming,outgoing) => {
           response=Response.json({error:'Requête invalide.'},{status:400});
         }
       } else response=await api(request,store,user);
-    } else if (files.has(url.pathname)) {
-      const [name,type] = files.get(url.pathname==='/' && url.searchParams.has('salle') ? '/online' : url.pathname);
-      const content = await readFile(new URL('./'+name,import.meta.url));
-      response = new Response(content,{headers:{'Content-Type':type}});
+    } else if (files.has(url.pathname) || (url.pathname.startsWith('/_view/')&&files.has(url.pathname.slice(6)))) {
+      const isView=url.pathname.startsWith('/_view/');
+      const path=isView?url.pathname.slice(6):url.pathname;
+      const [name,type]=files.get(path==='/'&&url.searchParams.has('salle')?'/online':path);
+      const screen=type.startsWith('text/html')&&name!=='Raceapp-Createur-de-circuits.html';
+      if(screen&&!isView){
+        response=new Response(await readFile(new URL('./shell.html',import.meta.url)),{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
+      }else if(screen){
+        let content=await readFile(new URL('./'+name,import.meta.url),'utf8');
+        // Root-relative base retains all existing asset paths and API calls.
+        content=content.replace(/(<html[^>]*>)/i,'$1<base href="/"><script src="/view-bridge.js"></script>');
+        response=new Response(content,{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
+      }else{
+        response=new Response(await readFile(new URL('./'+name,import.meta.url)),{headers:{'Content-Type':type}});
+      }
     } else {
       response = new Response('Page introuvable.',{status:404});
     }
