@@ -40,17 +40,44 @@ function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,...appearance(driver.shape,driver.color)};
 }
 
+const turnMs=room=>room.deferred?room.turnHours*3600000:15000;
+function expireDeferred(room,now){
+ let changed=false;
+ for(let i=0;i<16&&room.state==='racing'&&now>=room.deadline;i++){
+   const p=room.players[room.turn];p.missedTurns=(p.missedTurns||0)+1;
+   if(p.missedTurns>=3)forfeitRace(room,room.turn);else advanceTurn(room);
+   room.deadline+=turnMs(room);changed=true;
+ }
+ return changed;
+}
+async function settle(room,store){
+ if(room.deferred&&expireDeferred(room,Date.now())){
+   room.revision++;
+   if(!await store.update(room))return await store.get(room.code);
+ }
+ return room;
+}
 export async function api(request, store, user=null) {
   try {
-    const path = new URL(request.url).pathname;
+    const url=new URL(request.url),path=url.pathname;
+    if(path==='/api/rooms/mine'&&request.method==='GET'){
+      if(!user)throw new GameError('Connecte-toi pour retrouver tes courses.',401);
+      const rooms=[];
+      for(let r of await store.listMine(user.id)){
+        r=await settle(r,store);if(!r)continue;
+        const you=r.players.findIndex(p=>p.accountId===user.id);if(you<0||r.state==='closed')continue;
+        rooms.push({code:r.code,circuit:r.design?.name||courseFor(r).name,state:r.state,players:r.players.length,round:r.round,lapGoal:r.lapGoal,turnHours:r.turnHours,deadline:r.deadline,yourTurn:r.state==='racing'&&r.turn===you&&!r.players[you].forfeit,forfeit:Boolean(r.players[you].forfeit),activeName:r.players[r.turn]?.name});
+      }
+      return json({rooms});
+    }
     const match = /^\/api\/rooms(?:\/([A-Z2-9]{6})(?:\/(join|start|move|restart|leave))?)?$/.exec(path);
     if (!match) throw new GameError('Adresse inconnue.',404);
     const [,code,action] = match;
-    if(request.method==='GET'&&!code)return json({rooms:await store.listPublic()});
+    if(request.method==='GET'&&!code){const deferred=url.searchParams.get('mode')==='async';if(deferred&&!user)throw new GameError('Compte nécessaire.',401);return json({rooms:await store.listPublic(deferred)});}
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours } = await request.json();
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
@@ -66,14 +93,16 @@ export async function api(request, store, user=null) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,public:publicRoom===true,accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
     }
-    const room = code && await store.get(code);
+    let room = code && await store.get(code);
     if (!room) throw new GameError('Salle introuvable.',404);
-    if (room.state === 'racing' && Date.now() >= room.deadline) {
+    if(room.deferred&&!user)throw new GameError('Un compte est nécessaire pour jouer en différé.',401);
+    if(room.deferred){room=await settle(room,store);if(!room)throw new GameError('Salle introuvable.',404);}
+    if (!room.deferred && room.state === 'racing' && Date.now() >= room.deadline) {
       const missed = 1 + Math.floor((Date.now()-room.deadline)/15000);
       advanceTurn(room);
       if(room.state === 'racing'){
@@ -86,18 +115,19 @@ export async function api(request, store, user=null) {
       if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
     }
     let you = room.players.findIndex(player => player.token === token);
+    if(room.deferred&&user)you=room.players.findIndex(p=>p.accountId===user.id);
     if (you>=0 && room.players[you].accountId && room.players[you].accountId!==user?.id) you=-1;
     if (request.method === 'GET' && !action) {
       if (you < 0) throw new GameError('Rejoins la salle pour voir la course.',403);
       if(room.state==='lobby'&&you===hostSeat(room))await store.touchLobby(room);
-      return json({ room:view(room,token) });
+      return json({room:view(room,room.players[you].token),...(room.deferred?{token:room.players[you].token}:{})});
     }
     if (request.method !== 'POST' || !action) throw new GameError('Action inconnue.',405);
-    let newToken = token;
+    let newToken = you>=0?room.players[you].token:token;
     if (action === 'join') {
       const memberSeat=user && room.players.find(p=>p.accountId===user.id);
       if (memberSeat) return json({room:view(room,memberSeat.token),token:memberSeat.token});
-      if (you >= 0) return json({ room:view(room,token),token });
+      if (you >= 0) return json({ room:view(room,newToken),token:newToken });
       if (room.state !== 'lobby' || room.players.length >= 4) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
       const { name,shape,color } = await request.json();
       newToken = crypto.randomUUID();
@@ -127,15 +157,17 @@ export async function api(request, store, user=null) {
         Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null});
       } else {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);
+        const driver=room.players[you];
         if (!play(room,body.x,body.y)) throw new GameError('Ce déplacement est interdit.',409);
+        if(room.deferred)driver.missedTurns=0;
       }
-      if(room.state === 'racing' && !keepDeadline) room.deadline=Date.now()+15000;
+      if(room.state === 'racing' && !keepDeadline) room.deadline=Date.now()+turnMs(room);
     }
     room.revision += 1;
     if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
     return json({room:view(room,newToken), ...(action === 'join' ? {token:newToken} : {})});
   } catch (error) {
-    if (error instanceof GameError) return json({error:error.message},error.status);
+    if (error instanceof GameError || error.status===409) return json({error:error.message},error.status);
     if (error instanceof SyntaxError || error instanceof TypeError && error.message.includes('JSON')) {
       return json({error:'Requête invalide.'},400);
     }

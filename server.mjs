@@ -11,37 +11,59 @@ const db=await openDatabase();
 await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
 await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY REFERENCES rooms(code) ON DELETE CASCADE, seen BIGINT NOT NULL)');
 const profiles=await accounts(db);
+await db.exec('CREATE TABLE IF NOT EXISTS async_members(owner TEXT NOT NULL REFERENCES accounts(id),code TEXT NOT NULL REFERENCES rooms(code),active INTEGER NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(owner,code))');
+await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_code ON async_members(code)');
+await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_owner ON async_members(owner,active,updated)');
 const circuits=await catalogue(db);
 await loadBundledCircuits(db,circuits);
 console.log('Raceapp storage: '+db.kind);
+async function updateMembership(tx,room){
+ if(!room.deferred)return;
+ const ids=room.players.filter(p=>p.accountId).map(p=>p.accountId).sort();
+ for(const owner of ids){
+   const active=['lobby','racing'].includes(room.state)&&!room.players.find(p=>p.accountId===owner).forfeit?1:0;
+   const old=await tx.get('SELECT active FROM async_members WHERE owner=$1 AND code=$2',owner,room.code);
+   if(active&&!old?.active){
+     await tx.run('UPDATE accounts SET name=name WHERE id=$1',owner);
+     const n=await tx.get('SELECT COUNT(*) AS n FROM async_members WHERE owner=$1 AND active=1',owner);
+     if(Number(n.n)>=10){const error=new Error('Maximum de 10 parties en différé actives.');error.status=409;throw error;}
+   }
+   await tx.run('INSERT INTO async_members(owner,code,active,updated) VALUES($1,$2,$3,$4) ON CONFLICT(owner,code) DO UPDATE SET active=excluded.active,updated=excluded.updated',owner,room.code,active,Date.now());
+ }
+ const former=await tx.all('SELECT owner FROM async_members WHERE code=$1 AND active=1',room.code);
+ for(const p of former)if(!ids.includes(p.owner))await tx.run('DELETE FROM async_members WHERE owner=$1 AND code=$2',p.owner,room.code);
+}
 const store={
   insert:room=>db.transaction(async tx=>{
     const created=(await tx.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1;
     if(created&&room.public)await tx.run('INSERT INTO public_lobbies(code,seen) VALUES($1,$2)',room.code,Date.now());
+    if(created)await updateMembership(tx,room);
     return created;
   }),
-  async listPublic(){
-    const rows=await db.all('SELECT r.data FROM public_lobbies l JOIN rooms r ON r.code=l.code WHERE l.seen>$1 ORDER BY l.seen DESC LIMIT 100',Date.now()-120000);
+  async listPublic(deferred=false){
+    const rows=await db.all('SELECT r.data,l.seen FROM public_lobbies l JOIN rooms r ON r.code=l.code WHERE l.seen>$1 ORDER BY l.seen DESC LIMIT 500',deferred?0:Date.now()-120000);
     return rows.flatMap(row=>{
       const r=JSON.parse(row.data);
-      if(!r.public||r.state!=='lobby'||r.players.length>=4)return [];
-      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:4}];
+      if(!r.public||Boolean(r.deferred)!==deferred||r.state!=='lobby'||r.players.length>=4)return [];
+      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:4,turnHours:r.turnHours}];
     });
   },
+  async listMine(owner){return (await db.all('SELECT r.data FROM async_members m JOIN rooms r ON r.code=m.code WHERE m.owner=$1 ORDER BY m.active DESC,m.updated DESC LIMIT 100',owner)).map(r=>JSON.parse(r.data));},
   async touchLobby(room){
-    if(room.public&&room.state==='lobby')await db.run('UPDATE public_lobbies SET seen=$1 WHERE code=$2 AND seen<$3',Date.now(),room.code,Date.now()-20000);
+    if(!room.deferred&&room.public&&room.state==='lobby')await db.run('UPDATE public_lobbies SET seen=$1 WHERE code=$2 AND seen<$3',Date.now(),room.code,Date.now()-20000);
   },
   get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
   official:id=>circuits.get(id),
   update:room=>db.transaction(async tx=>{
     const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
+    if(changed)await updateMembership(tx,room);
     if(changed&&room.state!=='lobby')await tx.run('DELETE FROM public_lobbies WHERE code=$1',room.code);
     if(changed&&room.raceId&&room.started){
       const name=room.design?.name||courseFor(room).name||'Hightland';
       for(const [i,p] of room.players.entries()){
         if(!p.accountId)continue;
         const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
-        await profiles.history(p.accountId,'direct-'+room.raceId,'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit});
+        await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit});
       }
     }
     return changed;

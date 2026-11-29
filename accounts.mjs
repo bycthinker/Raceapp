@@ -56,7 +56,7 @@ export async function accounts(db) {
       if(seat){if(!/^[a-f0-9]{64}$/.test(seat))return fail('Session invalide.',403);owner=(await db.get('SELECT owner FROM seat_sessions WHERE digest=$1 AND expiry>$2',hash(seat),Date.now()))?.owner;}
       if(!owner)return fail('Connexion nécessaire.',401);
       const race=new URL(request.url).searchParams.get('race');
-      if(!/^(local|direct)-[a-f0-9-]{36}$/.test(race||'')||(seat&&!race.startsWith('local-')))return fail('Course invalide.',400);
+      if(!/^(local|direct|async)-[a-f0-9-]{36}$/.test(race||'')||(seat&&!race.startsWith('local-')))return fail('Course invalide.',400);
       return response({reward:await xp.receipt(owner,race)});
     }
     if (path==='/api/history') {

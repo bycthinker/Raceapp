@@ -11,9 +11,12 @@ const entry = byId('entry');
 const game = byId('game');
 const message = byId('message');
 const primary = byId('primary');
-const inviteCode = new URL(location.href).searchParams.get('salle') ?? '';
+const params=new URL(location.href).searchParams;
+const inviteCode=params.get('salle')??'';
+let deferred=params.get('mode')==='async';
+const backURL=()=>deferred?'online.html?mode=async':'index.html';
 const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
-if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
+if(window.RaceView)RaceView.canLeave=()=>deferred||room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
 const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>colorPicker.style.color=colorPicker.value;
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
@@ -31,6 +34,15 @@ if (!member) {
   roomInput.required=false;
 }
 
+function modeUI(){
+ byId('online-title').textContent=deferred?'Course en différé':'Course en ligne';
+ byId('async-settings').hidden=!deferred||!member;
+ byId('my-async').hidden=!deferred||!member;
+ byId('online-rule').textContent=deferred?'2 à 4 pilotes · Chaque coup est sauvegardé.':'2 à 4 joueurs · 15 secondes par déplacement';
+ if(deferred&&!member){byId('online-profile').textContent='Connecte-toi pour jouer en différé.';entry.querySelector('[value="join"]').hidden=true;byId('public-browser').hidden=true;}
+ else {entry.querySelector('[value="join"]').hidden=false;byId('public-browser').hidden=false;}
+}
+modeUI();
 let room = null;
 let token = null;
 let selected = null;
@@ -77,6 +89,7 @@ function setRoom(next) {
   if (room?.state !== next.state || room?.turn !== next.turn || room?.round !== next.round) camera = null;
   if (room?.state !== 'racing' && next.state === 'racing') {pinchSize=null;zoom=matchMedia('(max-width: 680px)').matches ? 3 : 0;}
   room = next;
+  deferred=Boolean(next.deferred);modeUI();
   lastChoicePress = null;
   room.doubleConfirm = byId('double-confirm').checked;
   render();
@@ -87,17 +100,17 @@ function remember(data) {
   if(signal.aborted)return;
   token = data.token;
   const code = data.room.code;
-  localStorage.setItem(identityKey('cq-last'),code);
+  if(!data.room.deferred)localStorage.setItem(identityKey('cq-last'),code);
   localStorage.setItem(identityKey('cq-token-'+code),token);
   const url = new URL(location.href);
-  url.searchParams.set('salle',code);
+  url.searchParams.set('salle',code);if(data.room.deferred)url.searchParams.set('mode','async');
   history.replaceState(null,'',url);
   setRoom(data.room);
   const assigned=data.room.players[data.room.you]?.color;if(assigned&&assigned!==colorPicker.value){colorPicker.value=assigned;colorPicker.style.color=assigned;notice('Couleur déjà prise : couleur disponible attribuée automatiquement.');}
 }
 
 async function refresh() {
-  if (!room || pending || polling) return;
+  if (!room || pending || polling || document.hidden) return;
   const code = room.code;
   const activeToken = token;
   polling = true;
@@ -135,11 +148,11 @@ async function busy(operation) {
 
 let browsing=false;
 async function listRooms(){
-  if(room||browsing||document.hidden)return;
+  if(room||browsing||document.hidden||(deferred&&!member))return;
   browsing=true;
   const list=byId('public-rooms'),status=byId('public-status');
   try{
-    const data=await request('',undefined,null);
+    const data=await request(deferred?'?mode=async':'',undefined,null);
     if(room||signal.aborted)return;
     const existing=new Map([...list.children].map(node=>[node.dataset.code,node]));
     for(const r of data.rooms){
@@ -153,16 +166,39 @@ async function listRooms(){
       }
       existing.delete(r.code);
       row.querySelector('strong').textContent=r.circuit+' · '+r.host;
-      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+r.lapGoal+' tour'+(r.lapGoal>1?'s':'');
+      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
       row.querySelector('button').disabled=pending;
     }
     for(const node of existing.values())node.remove();
     status.textContent=data.rooms.length?'Choisis un salon pour rejoindre la course.':'Aucune partie ouverte pour le moment.';
   }catch{status.textContent='Liste indisponible. Réessaie.';}finally{browsing=false;}
 }
-byId('refresh-rooms').onclick=listRooms;
+byId('refresh-rooms').onclick=()=>{void listRooms();void listMine();};
 setInterval(listRooms,5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)listRooms();});
+let mineBusy=false;
+async function listMine(){
+ if(!deferred||!member||room||mineBusy||document.hidden)return;
+ mineBusy=true;const list=byId('my-async-list'),status=byId('my-async-status');
+ try{
+   const data=await request('/mine',undefined,null);if(signal.aborted||room)return;
+   list.replaceChildren();
+   const sorted=data.rooms.sort((a,b)=>Number(b.yourTurn)-Number(a.yourTurn));
+   for(const r of sorted){
+     const row=document.createElement('div');row.className='public-room-row'+(r.yourTurn?' async-your-turn':'');
+     const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),open=document.createElement('button');
+     title.textContent=r.circuit+' · '+r.code;
+     const state=r.forfeit?'Forfait':r.state==='finished'?'Terminée':r.state==='lobby'?'En attente de joueurs':r.yourTurn?'À TON TOUR':'Au tour de '+r.activeName;
+     meta.textContent=state+' · '+r.players+' pilotes · '+(r.state==='racing'?'Manche '+r.round+' · '+new Date(r.deadline).toLocaleString('fr-BE') :r.turnHours+' h/coup');
+     open.type='button';open.textContent=r.yourTurn?'Jouer mon coup':'Ouvrir';
+     open.onclick=()=>busy(async()=>{const data=await request('/'+r.code,undefined,null);remember(data);});
+     info.append(title,meta);row.append(info,open);list.append(row);
+   }
+   status.textContent=sorted.length?'Retrouve tes parties sur tous tes appareils.':'Aucune partie en différé.';
+ }catch{status.textContent='Impossible de charger tes courses.';}finally{mineBusy=false;}
+}
+byId('my-async-refresh').onclick=listMine;
+setInterval(listMine,15000);
 let lastChoicePress=null;
 function svg(tag, attrs, parent = board) {
   const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -794,7 +830,7 @@ function layoutRaceControls(racing) {
 
 function render() {
   byId('forfeit').hidden=room?.state!=='racing'||room.players[room.you]?.forfeit;
-  if(room)recordRace(room,'En direct',[room.you]);
+  if(room&&!room.deferred)recordRace(room,'En direct',[room.you]);
   entry.hidden = Boolean(room);
   game.hidden = !room;
   const racing = room?.state === 'racing';
@@ -817,7 +853,9 @@ function render() {
   byId('display-code').textContent = room.code;
   const lobby = byId('lobby-heading');
   if (lobby) lobby.hidden = room.state !== 'lobby';
-  byId('leave').hidden = room.state === 'racing';
+  byId('async-leave-lobby').hidden=!deferred||room.state!=='lobby';
+  byId('leave').hidden = room.state === 'racing'&&!deferred;
+  byId('leave').textContent=deferred?'Mes courses en différé':'Retour au menu';
   byId('minimap-panel').hidden = room.state === 'lobby';
   if (room.state !== 'lobby') drawMinimap(course);
   const list = byId('players');
@@ -874,7 +912,7 @@ function render() {
   } else if (room.state === 'finished') {
     const names = room.winners.map(index => room.players[index].name).join(' et ');
     status.textContent = room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
-    const distance = Math.round(room.players[room.winners[0]].finish*100)/100;
+    const distance = Math.round((room.players[room.winners[0]]?.finish??0)*100)/100;
     hint.textContent = room.byForfeit?'Victoire par forfait.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
     if (!room.players.some(p=>p.forfeit) && room.you === room.host) showButton('Rejouer','restart');
   } else {
@@ -900,13 +938,14 @@ function render() {
 entry.addEventListener('submit',event => {
   event.preventDefault();
   const name = byId('name').value.trim();
+  if(deferred&&!member){notice('Connecte-toi pour jouer en différé.');return;}
   if (!name) { notice('Entre ton pseudo.'); return; }
   const joining = !member || event.submitter?.value === 'join';
   const code = roomInput.value.trim().toUpperCase();
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });
@@ -961,9 +1000,10 @@ async function exitRoom(event){
   event?.preventDefault();
   if(!room){goScreen('index.html');return;}
   if(pending)return;
+  if(deferred&&event?.currentTarget?.id!=='forfeit'&&event?.currentTarget?.id!=='async-leave-lobby'){stopReplay();goScreen(backURL());return;}
   if(room.state==='racing' && !confirm('Quitter cette course et déclarer forfait ?'))return;
   if(room.state==='racing'||room.state==='lobby'){
-    pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing')recordRace(data.room,'En direct',[room.you]);}catch(error){notice(error.message);return;}finally{pending=false;}
+    pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing'&&!deferred)recordRace(data.room,'En direct',[room.you]);}catch(error){notice(error.message);return;}finally{pending=false;}
   }
   if (pending) return;
   stopReplay();
@@ -976,26 +1016,25 @@ async function exitRoom(event){
   localStorage.removeItem(identityKey('cq-last'));
   history.replaceState(null,'',location.pathname);
   notice();
-  goScreen('index.html');
+  goScreen(backURL());
 }
-for(const id of ['leave','forfeit','home'])byId(id).onclick=exitRoom;
+for(const id of ['leave','forfeit','home','async-leave-lobby'])byId(id).onclick=exitRoom;
 document.querySelector('.mast a').onclick=exitRoom;
 
 render();
-const resumeCode = inviteCode || localStorage.getItem(identityKey('cq-last'));
+const resumeCode = inviteCode || (!deferred&&localStorage.getItem(identityKey('cq-last')));
 const resumeToken = resumeCode && localStorage.getItem(identityKey('cq-token-'+resumeCode));
-if (resumeToken) busy(async () => {
-  const data = await request('/'+resumeCode,undefined,resumeToken);
-  remember({...data,token:resumeToken});
+if (resumeToken||(resumeCode&&member&&deferred)) busy(async () => {
+  try{const data = await request('/'+resumeCode,undefined,resumeToken);remember({...data,token:data.token||resumeToken});}catch(error){if(deferred&&error.status===403){notice('Rejoins ce salon avec son code.');return;}throw error;}
 });
 setInterval(refresh,1400);
-listRooms();
+listRooms();listMine();
 document.addEventListener('visibilitychange',() => { if (!document.hidden) refresh(); });
 
 function updateClock() {
   const clock=byId('clock');
   clock.hidden=room?.state!=='racing';
-  if(!clock.hidden) clock.textContent=Math.max(0,Math.ceil((room.deadline-Date.now())/1000))+' s';
+  if(!clock.hidden){const seconds=Math.max(0,Math.ceil((room.deadline-Date.now())/1000));clock.textContent=room.deferred?Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min '+seconds%60+' s':seconds+' s';}
 }
 setInterval(updateClock,250);
 

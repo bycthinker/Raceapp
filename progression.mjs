@@ -15,8 +15,8 @@ export function levelInfo(xp){
 export function points(mode,result,details={}){
  if(!['Gagnée','Perdue','Égalité'].includes(result))return 0;
  const win=result==='Gagnée',draw=result==='Égalité';
- const base={'Solo':20,'Contre l’IA':30,'Même écran':60,'Relais':60,'En direct':120}[mode]??0;
- const bonus=mode==='Contre l’IA'?({easy:10,normal:25,hard:50,expert:100}[details.difficulty]??25):({'Même écran':90,'Relais':90,'En direct':180}[mode]??0);
+ const base={'Solo':20,'Contre l’IA':30,'Même écran':60,'Relais':60,'En direct':120,'En différé':120}[mode]??0;
+ const bonus=mode==='Contre l’IA'?({easy:10,normal:25,hard:50,expert:100}[details.difficulty]??25):({'Même écran':90,'Relais':90,'En direct':180,'En différé':180}[mode]??0);
  return base+(win?bonus:draw?Math.floor(bonus/2):0)+(details.clean===true?20:0);
 }
 export async function progression(db){

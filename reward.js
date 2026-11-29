@@ -77,7 +77,7 @@ globalThis.RaceReward={
      while(valid()&&Date.now()-start<10000){
        try{
          if(!online)void RaceHistory.sync();
-         const data=await RaceProfile.request('/api/account/reward?race='+encodeURIComponent((online?'direct-':'local-')+race.raceId),undefined,{headers:p.seat?{'X-Race-Seat':p.seat}:{},signal:AbortSignal.timeout(2500)});
+         const data=await RaceProfile.request('/api/account/reward?race='+encodeURIComponent((online?(race.deferred?'async-':'direct-'):'local-')+race.raceId),undefined,{headers:p.seat?{'X-Race-Seat':p.seat}:{},signal:AbortSignal.timeout(2500)});
          reward=data.reward;if(reward)break;
        }catch{}
        await new Promise(r=>setTimeout(r,500));
