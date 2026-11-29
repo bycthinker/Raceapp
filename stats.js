@@ -73,11 +73,11 @@ const RaceHistory=(()=>{
     const tr=body.insertRow();
     for(const v of values)tr.insertCell().textContent=String(v);
   }
-  async function display() {
-    const table=document.querySelector('#stats-body');
+  async function display(root=document) {
+    const table=root.querySelector('#stats-body');
     if(!table)return;
     const user=RaceProfile.user;
-    const info=document.querySelector('#scope'),empty=document.querySelector('#empty'),detail=document.querySelector('#history');
+    const info=root.querySelector('#scope'),empty=root.querySelector('#empty'),detail=root.querySelector('#history');
     let entries=[];
     if (user) {
       info.textContent='Historique de '+user.name+' · Toutes les courses de ton compte.';
@@ -87,7 +87,7 @@ const RaceHistory=(()=>{
         entries=data.races.map(r=>({...r,name:user.name}));
       } catch {info.textContent='Impossible de charger ton historique. Réessaie une fois connecté.';empty.hidden=true;return;}
       detail.hidden=!entries.length;
-      const list=document.querySelector('#history-body');
+      const list=root.querySelector('#history-body');
       list.replaceChildren();
       for (const r of entries)row(list,[new Date(r.started).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'}),r.mode,r.circuit,r.result]);
     } else {
@@ -110,6 +110,6 @@ const RaceHistory=(()=>{
   document.addEventListener('DOMContentLoaded',async()=>{await RaceProfile.ready;if(document.querySelector('#stats-body'))await display();else await sync();});
   window.addEventListener('online',()=>{void sync();void syncSeats();});
   setInterval(()=>{if(secondaryPending.size)void syncSeats();},5000);
-  return {record,sync};
+  return {record,sync,display};
 })();
 function recordRace(room,mode,indexes){RaceHistory.record(room,mode,indexes);}

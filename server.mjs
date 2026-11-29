@@ -56,7 +56,13 @@ const files = new Map([
   ['/palette.js',['palette.js','text/javascript']],
   ['/reward.js',['reward.js','text/javascript']],
   ['/router.js',['router.js','text/javascript']],
-  ['/view-bridge.js',['view-bridge.js','text/javascript']],
+  ['/screen-scope.js',['screen-scope.js','text/javascript']],
+  ['/screen-local.mjs',['screen-local.mjs','text/javascript']],
+  ['/screen-online.mjs',['screen-online.mjs','text/javascript']],
+  ['/screen-atelier.mjs',['screen-atelier.mjs','text/javascript']],
+  ['/screen-tutorial.mjs',['screen-tutorial.mjs','text/javascript']],
+  ['/screen-compte.mjs',['screen-compte.mjs','text/javascript']],
+  ['/screen-pad.mjs',['screen-pad.mjs','text/javascript']],
   ['/manette.css',['manette.css','text/css']],
   ['/profile.js',['profile.js','text/javascript']],
   ['/Raceapp-Createur-de-circuits.html',['Raceapp-Createur-de-circuits.html','text/html; charset=utf-8']],
@@ -130,8 +136,7 @@ createServer(async (incoming,outgoing) => {
         response=new Response(await readFile(new URL('./shell.html',import.meta.url)),{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
       }else if(screen){
         let content=await readFile(new URL('./'+name,import.meta.url),'utf8');
-        // Root-relative base retains all existing asset paths and API calls.
-        content=content.replace(/(<html[^>]*>)/i,'$1<base href="/"><script src="/view-bridge.js"></script>');
+        // Screen templates are parsed by the single-document router; scripts are mounted separately.
         response=new Response(content,{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
       }else{
         response=new Response(await readFile(new URL('./'+name,import.meta.url)),{headers:{'Content-Type':type}});

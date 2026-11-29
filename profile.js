@@ -10,13 +10,14 @@ globalThis.RaceProfile = (() => {
     if (!response.ok) throw new Error(data.error || 'Connexion au serveur impossible.');
     return data;
   }
-  profile.ready=(async()=>{
+  profile.refresh=async()=>{
     if (location.protocol==='file:') return;
     try {
       const data=await request('/api/account');
       profile.user=data.user;profile.progress=data.progress;profile.available=true;
     } catch {}
-  })();
+  };
+  profile.ready=profile.refresh();
   // Une page restaurée peut appartenir à un compte qui vient d’être déconnecté.
   window.addEventListener('pageshow',async event=>{
     if(!event.persisted || !profile.available)return;
@@ -32,11 +33,11 @@ globalThis.RaceProfile = (() => {
     target.searchParams.set('retour',here.pathname+here.search);
     return target.href;
   };
-  document.addEventListener('DOMContentLoaded',async()=>{
+  profile.render=async(root=document)=>{
     await profile.ready;
     if(profile.user&&profile.progress){
       const p=profile.progress;
-      for(const panel of document.querySelectorAll('[data-progression]')){
+      for(const panel of root.querySelectorAll('[data-progression]')){
         panel.hidden=false;
         const title=document.createElement('strong');title.textContent='Niveau '+p.level+' · '+p.title;
         const label=document.createElement('span');label.textContent=p.xp.toLocaleString('fr-BE')+' XP'+(p.next?' / '+p.next.toLocaleString('fr-BE')+' XP':'');
@@ -44,10 +45,11 @@ globalThis.RaceProfile = (() => {
         panel.replaceChildren(title,label,bar);
       }
     }
-    for (const link of document.querySelectorAll('[data-profile]')) {
+    for (const link of root.querySelectorAll('[data-profile]')) {
       link.textContent=profile.user ? profile.user.name+' · Mon compte' : 'Invité · Se connecter';
       link.href=profile.accountLink();
     }
-  });
+  };
+  document.addEventListener('DOMContentLoaded',()=>profile.render());
   return profile;
 })();

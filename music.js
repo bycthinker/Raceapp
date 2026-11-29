@@ -1,6 +1,6 @@
 (()=>{
 let audio,timer,gain,next=0,step=0,starting=false,phase=0,anchor=0;
-const button=document.getElementById('music-toggle'),volume=document.getElementById('music-volume');
+const button=document.getElementById('service-music-toggle')||document.getElementById('music-toggle'),volume=document.getElementById('service-music-volume')||document.getElementById('music-volume');
 if(!button||!volume)return;
 let shared;try{if(parent!==window)shared=parent.RaceAudio;}catch{}
 if(shared?.bindControls){globalThis.RaceAudio=shared;shared.bindControls(button,volume,document);return;}
@@ -37,15 +37,15 @@ async function start(){
 }
 function stop(){save();clearInterval(timer);timer=null;if(audio?.state==='running')audio.suspend().catch(()=>{});}
 globalThis.RaceAudio={
- bindControls(b,v,doc){
+ bindControls(b,v,doc,signal){
    const refresh=()=>{b.textContent=wanted?'Couper la musique':'Activer la musique';b.setAttribute('aria-pressed',String(wanted));v.value=volume.value;};
    refresh();
    b.addEventListener('click',()=>{button.click();refresh();});
    v.addEventListener('input',()=>{volume.value=v.value;volume.dispatchEvent(new Event('input'));});
    const activate=e=>{if(e.target!==b&&wanted)start();};
-   for(const event of ['pointerdown','pointerup','touchend','keydown','click'])doc.addEventListener(event,activate,{capture:true,passive:true});
-   doc.defaultView.addEventListener('pageshow',refresh);
-   doc.defaultView.addEventListener('storage',refresh);
+   if(!signal){for(const event of ['pointerdown','pointerup','touchend','keydown','click'])doc.addEventListener(event,activate,{capture:true,passive:true});}
+   doc.defaultView.addEventListener('pageshow',refresh,{signal});
+   doc.defaultView.addEventListener('storage',refresh,{signal});
    start();
  },
  result(kind){

@@ -1,0 +1,1002 @@
+import {seasonCourses,fillCoursePicker,courseFor,standings,colors,inside,options} from './game.mjs';
+export async function mount(scope){
+const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame}=scope;
+
+await RaceProfile.ready;if(signal.aborted)return;
+const member=RaceProfile.user;
+const identityKey = key => member ? key+':'+member.id : key;
+const byId = id => document.getElementById(id);
+const board = byId('board');
+const entry = byId('entry');
+const game = byId('game');
+const message = byId('message');
+const primary = byId('primary');
+const inviteCode = new URL(location.href).searchParams.get('salle') ?? '';
+const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
+if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
+const roomInput = byId('room-code');
+const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>colorPicker.style.color=colorPicker.value;
+const trackPicker=byId('track');fillCoursePicker(trackPicker);
+trackPicker.addEventListener('change',()=>render());
+roomInput.value = inviteCode.toUpperCase();
+byId('name').value = member?.name || localStorage.getItem('cq-name') || '';
+byId('name').readOnly=Boolean(member);
+byId('account-link').href=RaceProfile.accountLink();
+byId('account-link').textContent=member?'Mon compte':'Se connecter ou créer un compte';
+byId('online-profile').textContent=member?'Pilote connecté · '+member.name:'Mode invité · Choisis une partie publique ou entre un code.';
+entry.querySelector('[value="create"]').hidden=!member;
+if (!member) {
+  for (const selector of ['#track','#lap-goal','label[for="track"]','label[for="lap-goal"]']) entry.querySelector(selector).hidden=true;
+  byId('public-setting').hidden=true;
+  roomInput.required=false;
+}
+
+let room = null;
+let token = null;
+let selected = null;
+let zoom = 0;
+let pending = false;
+let polling = false;
+let primaryAction = null;
+
+function notice(text = '') {
+  message.textContent = text;
+  message.hidden = !text;
+}
+
+async function request(path,body,authorization = token) {
+  const headers = authorization ? { Authorization:'Bearer '+authorization } : {};
+  if (body) headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/rooms'+path,{
+    method:body ? 'POST' : 'GET',headers,body:body ? JSON.stringify(body) : undefined,
+    signal:globalThis.AbortSignal?.timeout?.(8000),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function setRoom(next) {
+  if(signal.aborted)return;
+  if (next.state==='closed') {
+    stopReplay(); announcedRace = null;
+    room=null; token=null;
+    localStorage.removeItem(identityKey('cq-last'));
+    localStorage.removeItem(identityKey('cq-token-'+next.code));
+    history.replaceState(null,'',location.pathname);
+    render();notice('Le salon a été fermé. Tu peux rejoindre un autre salon.');return;
+  }
+  if (room?.code === next.code && room.revision > next.revision) return;
+  const justFinished = room?.state === 'racing' && next.state === 'finished';
+  if (next.state !== 'finished') {stopReplay(); announcedRace = null;}
+  if (room?.revision !== next.revision) selected = null;
+  if (room?.state !== next.state || room?.turn !== next.turn || room?.round !== next.round) camera = null;
+  if (room?.state !== 'racing' && next.state === 'racing') {pinchSize=null;zoom=matchMedia('(max-width: 680px)').matches ? 3 : 0;}
+  room = next;
+  lastChoicePress = null;
+  room.doubleConfirm = byId('double-confirm').checked;
+  render();
+  if (justFinished) playFinishedReplay();
+}
+
+function remember(data) {
+  if(signal.aborted)return;
+  token = data.token;
+  const code = data.room.code;
+  localStorage.setItem(identityKey('cq-last'),code);
+  localStorage.setItem(identityKey('cq-token-'+code),token);
+  const url = new URL(location.href);
+  url.searchParams.set('salle',code);
+  history.replaceState(null,'',url);
+  setRoom(data.room);
+  const assigned=data.room.players[data.room.you]?.color;if(assigned&&assigned!==colorPicker.value){colorPicker.value=assigned;colorPicker.style.color=assigned;notice('Couleur déjà prise : couleur disponible attribuée automatiquement.');}
+}
+
+async function refresh() {
+  if (!room || pending || polling) return;
+  const code = room.code;
+  const activeToken = token;
+  polling = true;
+  try {
+    const result = await request('/'+code,undefined,activeToken);
+    if (room?.code === code && token === activeToken && result.room.revision > room.revision) setRoom(result.room);
+    if (message.dataset.connection) {
+      delete message.dataset.connection;
+      notice();
+    }
+  } catch (error) {
+    if (room?.code === code && token === activeToken && !message.dataset.connection) {
+      message.dataset.connection = 'true';
+      notice('Synchronisation interrompue. Nouvelle tentative en cours.');
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+async function busy(operation) {
+  if (pending) return;
+  pending = true;
+  notice();
+  render();
+  try {
+    await operation();
+  } catch (error) {
+    notice(error.status ? error.message : 'Connexion impossible. Réessaie dans un instant.');
+  } finally {
+    pending = false;
+    if(!signal.aborted)render();
+  }
+}
+
+let browsing=false;
+async function listRooms(){
+  if(room||browsing||document.hidden)return;
+  browsing=true;
+  const list=byId('public-rooms'),status=byId('public-status');
+  try{
+    const data=await request('',undefined,null);
+    if(room||signal.aborted)return;
+    const existing=new Map([...list.children].map(node=>[node.dataset.code,node]));
+    for(const r of data.rooms){
+      let row=existing.get(r.code);
+      if(!row){
+        row=document.createElement('div');row.className='public-room-row';row.dataset.code=r.code;
+        const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),join=document.createElement('button');
+        info.append(title,meta);join.type='button';join.textContent='Rejoindre';row.append(info,join);
+        join.onclick=()=>{roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
+        list.append(row);
+      }
+      existing.delete(r.code);
+      row.querySelector('strong').textContent=r.circuit+' · '+r.host;
+      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+r.lapGoal+' tour'+(r.lapGoal>1?'s':'');
+      row.querySelector('button').disabled=pending;
+    }
+    for(const node of existing.values())node.remove();
+    status.textContent=data.rooms.length?'Choisis un salon pour rejoindre la course.':'Aucune partie ouverte pour le moment.';
+  }catch{status.textContent='Liste indisponible. Réessaie.';}finally{browsing=false;}
+}
+byId('refresh-rooms').onclick=listRooms;
+setInterval(listRooms,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)listRooms();});
+let lastChoicePress=null;
+function svg(tag, attrs, parent = board) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+  parent.append(node);
+  return node;
+}
+
+const zoomSizes = [null,[30,24],[20,18],[14,16],[10,10]];
+let camera = null;
+let pinchSize = null;
+
+function bindZoom() {
+  let previous = 3;
+  function changeZoom(level) {
+    if (zoom > 0) previous = zoom;
+    pinchSize = null;
+    zoom = level;
+    render();
+  }
+  byId('zoom-out').addEventListener('click',() => changeZoom(Math.max(0,zoom-1)));
+  byId('zoom-in').addEventListener('click',() => changeZoom(Math.min(zoomSizes.length-1,zoom+1)));
+  byId('toggle-zoom').addEventListener('click',() => changeZoom(zoom ? 0 : previous));
+  byId('recenter-board').addEventListener('click',() => { camera = null; render(); });
+}
+
+function fieldBounds(course) {
+  // Reserve space for a maximum-speed move and the entire circular hit target.
+  const margin = 7;
+  let left = -margin, top = -margin;
+  let right = course.width+margin, bottom = course.height+margin;
+  for (const driver of room?.players ?? []) {
+    for (const [x,y] of driver.trail) {
+      left = Math.min(left,x-margin);
+      right = Math.max(right,x+margin);
+      top = Math.min(top,y-margin);
+      bottom = Math.max(bottom,y+margin);
+    }
+  }
+  return {x:left,y:top,width:right-left,height:bottom-top};
+}
+
+function fullView(target, field) {
+  target.setAttribute('viewBox',[field.x,field.y,field.width,field.height].join(' '));
+}
+
+function setViewport(course, width, height, center) {
+  const field = fieldBounds(course);
+  const x = Math.max(field.x,Math.min(field.x+field.width-width,center.x-width/2));
+  const y = Math.max(field.y,Math.min(field.y+field.height-height,center.y-height/2));
+  board.setAttribute('viewBox',[x,y,width,height].join(' '));
+  syncMapFrame();
+  return {x:x+width/2,y:y+height/2};
+}
+
+function bindPan() {
+  let gesture = null;
+  let suppressClick = false;
+  const canPan = () => zoom && room?.state === 'racing';
+
+  const touches = new Map();
+  let navigating = false;
+  let pinch = null;
+
+  function pair() {
+    const [a,b] = touches.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  }
+  function anchor(center=pair()) {
+    const matrix = board.getScreenCTM();
+    if (!matrix) return;
+    pinch = {race:room.raceId,center:new DOMPoint(center.x,center.y).matrixTransform(matrix.inverse()),
+      distance:center.distance,scale:matrix.a};
+  }
+  function navigate(center=pair()) {
+    if (!pinch || room?.state !== 'racing' || room.raceId !== pinch.race) return;
+    const rect = board.getBoundingClientRect();
+    const course = courseFor(room), field = fieldBounds(course);
+    const fit = Math.min(rect.width/field.width,rect.height/field.height);
+    const limit = Math.max(fit,Math.min(rect.width,rect.height)/8);
+    const scale = Math.max(fit,Math.min(limit,pinch.scale*center.distance/pinch.distance));
+    const width = Math.min(field.width,rect.width/scale), height = Math.min(field.height,rect.height/scale);
+    const target = {x:pinch.center.x+(rect.left+rect.width/2-center.x)/scale,
+      y:pinch.center.y+(rect.top+rect.height/2-center.y)/scale};
+    pinchSize = [width,height];
+    // Les boutons reprennent au palier le plus proche du zoom libre.
+    zoom = 0;
+    if (scale > fit*1.00001) {
+      zoom = 1;
+      const error = i => Math.abs(Math.log(Math.min(rect.width/zoomSizes[i][0],rect.height/zoomSizes[i][1])/scale));
+      for (let i=2;i<zoomSizes.length;i++) if (error(i)<error(zoom)) zoom=i;
+    }
+    camera = setViewport(course,width,height,target);
+    if (!zoom) {camera=null;pinchSize=null;}
+    board.setAttribute('data-overview',String(!zoom));
+    byId('zoom-in').disabled = zoom===zoomSizes.length-1;
+    byId('zoom-out').disabled = !zoom;
+    byId('toggle-zoom').textContent = zoom?'Vue entière':'Recentrer';
+    byId('recenter-board').hidden = !zoom;
+  }
+
+  const nativeNavigation=RaceAtelier.bindTouchPair(board,()=>room?.state==='racing',
+    center=>{gesture=lastChoicePress=null;suppressClick=true;anchor(center)},
+    navigate,()=>{pinch=null;touches.clear();navigating=false;board.removeAttribute('data-dragging')});
+  function pan(dx,dy) {
+    const {x,y,width,height} = board.viewBox.baseVal;
+    camera = setViewport(courseFor(room),width,height,{x:x+width/2+dx,y:y+height/2+dy});
+    byId('recenter-board').hidden = false;
+  }
+  board.addEventListener('pointerdown',event => {
+    if (room?.state !== 'racing' || event.button !== 0) return;
+    if(nativeNavigation())return;
+    if (event.pointerType === 'touch' && !('ontouchstart' in window)) {
+      touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      if (touches.size >= 2) {
+        navigating = suppressClick = true;
+        gesture = lastChoicePress = null;
+        for (const id of touches.keys()) board.setPointerCapture(id);
+        board.setAttribute('data-dragging','');
+        anchor();
+        return;
+      }
+      if (navigating) return;
+    }
+    if (!event.isPrimary || navigating) return;
+    suppressClick = false;
+    if (canPan()) gesture = {id:event.pointerId,x:event.clientX,y:event.clientY,dragging:false};
+  });
+  board.addEventListener('pointermove',event => {
+    if(nativeNavigation())return;
+    if (touches.has(event.pointerId)) {
+      touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      if (navigating) {if (touches.size>=2) navigate(); return;}
+    }
+    if (gesture?.id !== event.pointerId || !canPan()) return;
+    const dx = event.clientX-gesture.x;
+    const dy = event.clientY-gesture.y;
+    if (!gesture.dragging && Math.hypot(dx,dy) < 6) return;
+    const transform = board.getScreenCTM();
+    if (!transform) return;
+    if (!gesture.dragging) {
+      gesture.dragging = true;
+      suppressClick = true;
+      lastChoicePress = null;
+      board.setPointerCapture(event.pointerId);
+      board.setAttribute('data-dragging','');
+    }
+    pan(-dx/transform.a,-dy/transform.d);
+    gesture.x = event.clientX;
+    gesture.y = event.clientY;
+  });
+  function end(event) {
+    if (event.type==='lostpointercapture' && event.target!==board && board.hasPointerCapture(event.pointerId)) return;
+    if (touches.delete(event.pointerId) && navigating) {
+      if (touches.size>=2) anchor();
+      if (!touches.size) {navigating=false;pinch=null;board.removeAttribute('data-dragging');}
+      return;
+    }
+    if (gesture?.id !== event.pointerId) return;
+    gesture = null;
+    board.removeAttribute('data-dragging');
+  }
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) board.addEventListener(type,end);
+  board.addEventListener('click',event => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopPropagation();
+  },true);
+  board.addEventListener('keydown',event => {
+    if (event.target !== board || !canPan()) return;
+    const offset = {ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    pan(...offset);
+  });
+}
+
+function trackPath(points) {
+  return 'M '+points.map(point => point.join(',')).join(' L ');
+}
+
+function drawSurface(course, target = board) {
+  const {boundaries} = course;
+  const field = fieldBounds(course);
+  const prefix = target.id === 'replay-board' ? 'replay-' : '';
+  const defs = svg('defs',{},target);
+  const grid = svg('pattern',{id:prefix+'grid',width:1,height:1,patternUnits:'userSpaceOnUse'},defs);
+  svg('path',{d:'M 0 1 V 0 H 1',fill:'none',stroke:'#b2c7ce','stroke-width':.065,opacity:.35},grid);
+  const grass = svg('pattern',{id:prefix+'grass',width:4,height:4,patternUnits:'userSpaceOnUse',patternTransform:'rotate(35)'},defs);
+  svg('rect',{width:4,height:4,fill:'#192a25'},grass);
+  svg('rect',{width:2,height:4,fill:'#22342b'},grass);
+  const outline = boundaries.map(points => trackPath(points)+' Z').join(' ');
+  const clip = svg('clipPath',{id:prefix+'asphalt-clip'},defs);
+  svg('path',{d:outline,'clip-rule':'evenodd'},clip);
+  svg('rect',{...field,fill:`url(#${prefix}grass)`},target);
+  const rail = {d:outline,fill:'none','stroke-linejoin':'round'};
+  svg('path',{...rail,stroke:'#101918','stroke-width':.9},target);
+  svg('path',{...rail,stroke:'#65737a','stroke-width':.58},target);
+  svg('path',{...rail,stroke:'#a3aeb0','stroke-width':.37},target);
+  svg('path',{...rail,stroke:'#344448','stroke-width':.61,'stroke-dasharray':'.11 1.35'},target);
+  svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
+  svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
+  svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
+  if (boundaries.length !== 2) return;
+
+  const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);
+  const corners = course.kerbs ?? [[[1,5],[16,21],[24,29],[29,34],[42,48]],[[4,8],[13,17],[19,24],[29,35]]];
+  boundaries.forEach((points,index) => {
+    for (const [from,to] of corners[index]) {
+      const corner = {d:trackPath(points.slice(from,to)),fill:'none','stroke-width':.65,'stroke-linejoin':'round'};
+      svg('path',{...corner,stroke:'#ddd9ca'},kerbs);
+      svg('path',{...corner,stroke:'#ba463c','stroke-dasharray':'.65 .65'},kerbs);
+    }
+  });
+}
+
+function pilotColor(index){return room?.players?.[index]?.color || colors[index];}
+function pilotMarker(driver,index,active){
+  const r=driver === active ? .37 : .29;
+  const attrs={fill:pilotColor(index),stroke:'#102029','stroke-width':.09};
+  const g=svg('g',{transform:'translate('+driver.x+' '+driver.y+')'});
+  switch(driver.shape){
+    case 'cross': svg('path',{...attrs,d:'M '+(-r/3)+' '+(-r)+' H '+r/3+' V '+(-r/3)+' H '+r+' V '+r/3+' H '+r/3+' V '+r+' H '+(-r/3)+' V '+r/3+' H '+(-r)+' V '+(-r/3)+' H '+(-r/3)+' Z'},g);break;
+    case 'square': svg('rect',{...attrs,x:-r,y:-r,width:2*r,height:2*r},g);break;
+    case 'triangle': svg('path',{...attrs,d:'M 0 '+(-r)+' L '+r+' '+r+' H '+(-r)+' Z'},g);break;
+    default: svg('circle',{...attrs,cx:0,cy:0,r},g);
+  }
+}
+function directionPosition(view,endpoints){
+  if(!(room?.replay?.length || room?.round>1 || room?.players?.some(p=>p.trail.length>1)))return view.mid;
+  const dx=endpoints.x2-endpoints.x1,dy=endpoints.y2-endpoints.y1,len=Math.hypot(dx,dy)||1;
+  return [endpoints.x2+dx/len*1.1,endpoints.y2+dy/len*1.1];
+}
+function draw(active, choices) {
+  board.replaceChildren();
+  const course=room?courseFor(room):seasonCourses[trackPicker.value];
+  byId('circuit-title').textContent=course.name ?? 'Hightland';
+  const {width,height,start,finish,grid:startingPositions} = course;
+  if (zoom && active) {
+    const [zoomWidth,zoomHeight] = pinchSize ?? zoomSizes[zoom];
+    const viewWidth = pinchSize ? zoomWidth : Math.min(width+1.2,zoomWidth);
+    const viewHeight = pinchSize ? zoomHeight : Math.min(height+1.2,zoomHeight);
+    const recovering = active.recovery || !inside(active.x,active.y,course);
+    const center = {x:active.x+(recovering ? 0 : active.vx/2),y:active.y+(recovering ? 0 : active.vy/2)};
+    setViewport(course,viewWidth,viewHeight,camera ?? center);
+  } else {
+    fullView(board,fieldBounds(course));
+  }
+  board.setAttribute('data-overview',String(!(zoom && active)));
+  drawSurface(course);
+  const gates = start === finish ? [[finish,'#f5bf63']] : [[start,'#a6f2d7'],[finish,'#f5bf63']];
+  for (const [line,color] of gates) {
+    const view=RaceAtelier.gateView(line),endpoints=view.stripe();
+    if (start === finish) {
+      svg('line',{...endpoints,stroke:'#121a1e','stroke-width':.54});
+      for (const side of [-1,1]) {
+        svg('line',{...view.stripe(side*.13),stroke:'#f2eee2','stroke-width':.26,
+          'stroke-dasharray':'.26 .26','stroke-dashoffset':side < 0 ? 0 : .26});
+      }
+      const translate=directionPosition(view,endpoints),angle=view.angle;
+      svg('path',{d:'M .7 0 H 2.7 m -.65 -.5 .65 .5 -.65 .5',transform:`translate(${translate.join(' ')}) rotate(${angle})`,
+        fill:'none',stroke:color,'stroke-width':.24,'stroke-linecap':'round','stroke-linejoin':'round'});
+    } else {
+      svg('line',{...endpoints,stroke:color,'stroke-dasharray':'.54 .24','stroke-width':.25});
+    }
+  }
+  const checkpoint = active && course.checkpoints[active.checkpoint ?? 0];
+  if (checkpoint) {
+    const {axis,at,min,max} = checkpoint;
+    const endpoints = axis === 'x' ? {x1:at,x2:at,y1:min,y2:max} : {x1:min,x2:max,y1:at,y2:at};
+    svg('line',{...endpoints,stroke:'#a6f2d7','stroke-opacity':.78,'stroke-dasharray':'.18 .21','stroke-width':.12});
+  }
+  const drivers = room?.players ?? [];
+  if (room?.state === 'lobby' || !room) {
+    startingPositions.forEach(([cx,cy],i) => svg('circle',{cx,cy,r:.25,fill:colors[i],opacity:.6}));
+  }
+  drivers.forEach((driver,index) => {
+    const trail = driver.trail.slice(driver.lapTrailStart ?? 0);
+    const visibleLine = driver.lapOrigin ? [driver.lapOrigin,...trail] : trail;
+    svg('polyline',{ points:visibleLine.map(point => point.join(',')).join(' '), fill:'none',
+      stroke:pilotColor(index),'stroke-width':.14,'stroke-linejoin':'round',opacity:.74 });
+    for (const [x,y] of trail.slice(0,-1)) {
+      svg('path',{ d:`M ${x-.12} ${y-.12} l .24 .24 m -.24 0 l .24 -.24`, stroke:pilotColor(index),'stroke-width':.07 });
+    }
+  });
+  drivers.forEach((driver,index) => {
+    if(driver.forfeit)return;
+    pilotMarker(driver,index,active);
+  });
+  if (active && selected && choices.some(m=>!m.blocked && m.x===selected.x && m.y===selected.y)) {
+    svg('line',{class:'pad-line',x1:active.x,y1:active.y,x2:selected.x,y2:selected.y,
+      stroke:'#e0ff99','stroke-width':.13,'stroke-dasharray':'.25 .16'});
+  }
+  for (const choice of choices) {
+    const attributes = { transform:`translate(${choice.x} ${choice.y})` };
+    const color = choice.blocked ? '#a6b2b7' : pilotColor(room.turn);
+    const chosen = choice.x === selected?.x && choice.y === selected?.y;
+    if (!choice.blocked) Object.assign(attributes,{
+      class:'choice',role:'button',tabindex:0,'aria-label':`Case ${choice.x}, ${choice.y}, vitesse ${choice.speed}${choice.offTrack ? ', hors piste' : ''}`,
+      'aria-pressed':chosen,
+    });
+    const marker = svg('g',attributes);
+    svg('rect',{x:-.49,y:-.49,width:.98,height:.98,fill:'transparent'},marker);
+    svg('circle',{class:'choice-ring',r:choice.center ? .42 : .34,fill:'#101d22','fill-opacity':.28,
+      stroke:color,'stroke-opacity':chosen ? 1 : .75,
+      ...(choice.offTrack && !choice.blocked ? {'stroke-dasharray':'.16 .10'} : {}),
+      'stroke-width':chosen ? .16 : choice.center ? .13 : .08},marker);
+    const label = svg('text',{y:.15,'text-anchor':'middle',fill:color,'fill-opacity':chosen ? 1 : .68,
+      'font-size':.46,'font-weight':750,'pointer-events':'none'},marker);
+    label.textContent = choice.blocked ? '×' : choice.speed;
+    if (choice.blocked) continue;
+    const choose = (pressTime = null) => {
+      if (pending) return;
+      const previous = lastChoicePress;
+      const isDoublePress = room.doubleConfirm && pressTime !== null && previous?.room === room &&
+        previous.turn === room.turn && previous.round === room.round &&
+        previous.x === choice.x && previous.y === choice.y &&
+        pressTime >= previous.time && pressTime-previous.time <= 450;
+      lastChoicePress = pressTime === null ? null :
+        {room,turn:room.turn,round:room.round,x:choice.x,y:choice.y,time:pressTime};
+      selected = choice;
+      if (isDoublePress) {
+        confirmMove();
+        return;
+      }
+      render();
+      if (pressTime === null) board.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    };
+    marker.addEventListener('click',event => choose(event.timeStamp));
+    marker.addEventListener('keydown',event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        choose();
+      }
+    });
+  }
+}
+
+function syncMapFrame() {
+  const frame = byId('map-frame');
+  if (!frame) return;
+  const viewport = replayRun ? byId('replay-board') : board;
+  const {x,y,width,height} = viewport.viewBox.baseVal;
+  for (const [name,value] of Object.entries({x,y,width,height})) frame.setAttribute(name,value);
+}
+
+function drawMinimap(course) {
+  const map = byId('minimap');
+  map.replaceChildren();
+  fullView(map,fieldBounds(course));
+  map.setAttribute('data-can-pan',String(room.state === 'racing'));
+  const outline = course.boundaries.map(points => trackPath(points)+' Z').join(' ');
+  svg('path',{d:outline,fill:'#627473','fill-rule':'evenodd',stroke:'#92a09c','stroke-width':.28},map);
+  svg('rect',{id:'map-frame',fill:'#e7f5ef','fill-opacity':.10,stroke:'#e7f5ef','stroke-width':.45},map);
+  room.players.forEach((player,index) => {
+    svg('circle',{id:'map-car-'+index,cx:player.x,cy:player.y,r:index === room.turn ? 1.05 : .77,
+      fill:pilotColor(index),stroke:'#152729','stroke-width':.24},map);
+  });
+  syncMapFrame();
+}
+
+function bindMinimap() {
+  const map = byId('minimap');
+  map.addEventListener('click',event => {
+    if (room?.state !== 'racing') return;
+    const transform = map.getScreenCTM();
+    if (!transform) return;
+    camera = new DOMPoint(event.clientX,event.clientY).matrixTransform(transform.inverse());
+    if (!zoom) zoom = 3;
+    render();
+  });
+}
+
+function drawFormulaCar(parent, color) {
+  const car = svg('g',{},parent);
+  for (const x of [-.92,.47]) {
+    for (const y of [-.66,.36]) {
+      svg('rect',{x,y,width:.47,height:.30,rx:.08,fill:'#11181d',stroke:'#727e83','stroke-width':.05},car);
+    }
+  }
+  svg('path',{d:'M -1.18 -.62 H -.91 V -.26 H -.52 L -.40 -.40 H .42 L .54 -.17 H .98 V -.62 H 1.2 V .62 H .98 V .17 H .54 L .42 .40 H -.40 L -.52 .26 H -.91 V .62 H -1.18 Z',
+    fill:color,stroke:'#182227','stroke-width':.06,'stroke-linejoin':'round'},car);
+  svg('ellipse',{cx:-.12,cy:0,rx:.26,ry:.16,fill:'#152027'},car);
+  return car;
+}
+
+let replayRun = null;
+function replayAvailable() {
+  return room?.state === 'finished' && room.replay?.length > 0 &&
+    room.replay.length === room.players.reduce((total,player) => total+player.trail.length-1,0);
+}
+
+function updateReplayControls() {
+  const running = replayRun !== null;
+  document.querySelector('.shell').classList.toggle('replaying',running);
+  board.toggleAttribute('hidden',running);
+  byId('replay-board').toggleAttribute('hidden',!running);
+  byId('replay-controls').hidden = !replayAvailable();
+  byId('replay-toggle').textContent = running ? 'Quitter le replay' : 'Voir le replay';
+  byId('replay-pause').hidden = !running;
+  byId('replay-pause').textContent = replayRun?.paused ? 'Reprendre' : 'Pause';
+  syncMapFrame();
+}
+
+function stopReplay() {
+  cancelFinishSequence();
+  if (!replayRun) return;
+  cancelAnimationFrame(replayRun.frame);
+  replayRun = null;
+  updateReplayControls();
+  if (room && room.state !== 'lobby') drawMinimap(courseFor(room));
+}
+
+let finishSequence = null;
+let announcedRace = null;
+function cancelFinishSequence() {
+  if (!finishSequence) return;
+  clearTimeout(finishSequence.timer);
+  finishSequence.overlay.remove();
+  finishSequence = null;
+}
+function finishCelebration(overlay,reduced){
+  const canvas=document.createElement('canvas');
+  canvas.className='finish-particle-canvas';canvas.setAttribute('aria-hidden','true');
+  overlay.append(canvas);
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const start=performance.now(),palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
+  function draw(t){
+    if(!canvas.isConnected)return;
+    const w=overlay.clientWidth,h=overlay.clientHeight,d=Math.min(devicePixelRatio||1,2);
+    if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);}
+    ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+    const elapsed=(t-start)/1000,content=overlay.querySelector('.finish-content').getBoundingClientRect(),bounds=overlay.getBoundingClientRect();
+    const cx=content.left+content.width/2-bounds.left,cy=content.top+content.height*.34-bounds.top;
+    const offset=Math.min(w*.26,190);
+    for(let b=0;b<3;b++){
+      const p=(elapsed-b*.16)/.95;if(p<0||p>1)continue;
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6+b*.24,r=(55+i%4*19)*(reduced?.65:1)*(1-Math.pow(1-p,2));
+        ctx.save();ctx.translate(cx+[-offset,offset,0][b]+Math.cos(a)*r,cy+[0,0,-55][b]+Math.sin(a)*r);
+        ctx.rotate(p*2+i);ctx.globalAlpha=Math.min(p*7,1)*(1-p);
+        ctx.fillStyle=palette[(i+b)%4];ctx.fillRect(-3,-3,i%3===0?3:6,i%3===0?11:6);ctx.restore();
+      }
+    }
+    if(elapsed<1.5)requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+}
+function playFinishedReplay() {
+  if (!room || room.state !== 'finished' || announcedRace === (room.raceId ?? room.code)) return;
+  announcedRace = room.raceId ?? room.code;
+  const race = room;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const overlay = document.createElement('div');
+  overlay.className = 'finish-overlay';
+  overlay.setAttribute('role','status');
+  const content = document.createElement('div');
+  content.className = 'finish-content';
+  overlay.append(content);
+  // A fixed pole and a waving cloth, animated by SVG paths rather than rotating the flag.
+  const flag = `<svg viewBox="0 0 160 110" aria-hidden="true"><defs><pattern id="finish-checks" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="white"/><path d="M0 0h12v12H0z M12 12h12v12H12z" fill="#171717"/></pattern></defs><path d="M19 8V103" stroke="#ddd" stroke-width="5" stroke-linecap="round"/><path fill="url(#finish-checks)" d="M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z">${reduced?'':`<animate attributeName="d" dur="0.85s" repeatCount="indefinite" values="M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z;M22 12 Q52 24 82 12 T142 12 L142 68 Q112 56 82 68 T22 68Z;M22 12 Q52 0 82 12 T142 12 L142 68 Q112 80 82 68 T22 68Z"/>`}</path></svg>`;
+  content.innerHTML = flag+'<h2>FIN DE COURSE</h2>';
+  document.body.append(overlay);
+  const seq = {overlay,timer:0};
+  finishSequence = seq;
+  const valid = () => finishSequence === seq && room?.state === 'finished' && (room.raceId ?? room.code) === (race.raceId ?? race.code);
+  seq.timer = setTimeout(() => {
+    if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
+    content.innerHTML = '<svg viewBox="0 0 160 110" aria-hidden="true"><path d="M45 12H115V40Q115 75 80 75Q45 75 45 40Z" fill="#f5bf63"/><path d="M45 22H25V35Q25 58 49 58M115 22H135V35Q135 58 111 58" fill="none" stroke="#f5bf63" stroke-width="7"/><path d="M80 73V96M57 99H103" stroke="#f5bf63" stroke-width="9" stroke-linecap="round"/></svg><h2></h2><p></p>';
+    const winners = race.winners ?? [];
+    const perspective = race.you;
+    const tied=winners.length>1;
+    const outcome=!winners.length?'draw':perspective===null?(tied?'draw':'win'):!winners.includes(perspective)?'loss':tied?'draw':'win';
+    globalThis.RaceAudio?.result(outcome);
+    if(outcome==='win')finishCelebration(overlay,reduced);
+    overlay.dataset.outcome=outcome;
+    content.querySelector('h2').textContent = outcome==='loss' ? 'DÉFAITE' : tied ? 'ÉGALITÉ' : winners.length ? 'VICTOIRE !' : 'COURSE TERMINÉE';
+    const names = content.querySelector('p');
+    names.textContent = winners.map(i=>race.players[i]?.name).filter(Boolean).join(' et ');
+    if(winners.length===1) names.style.color = pilotColor(winners[0]);
+    seq.timer = setTimeout(() => {
+      if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
+      const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
+      const hasAccount=Boolean(race.players[race.you]?.member);
+      if(!hasAccount){finish();return;}
+      RaceReward.show(content,race,true,valid).then(()=>{if(valid())seq.timer=setTimeout(finish,2600);},finish);
+    }, 1500);
+  }, 1500);
+}
+
+function makeReplayPath(trail) {
+  const anchors = trail.filter(([x,y],index) => !index || x !== trail[index-1][0] || y !== trail[index-1][1]);
+  const samples = [{x:anchors[0][0],y:anchors[0][1],distance:0}];
+  const waypoints = [0];
+  function add(x,y) {
+    const previous = samples.at(-1);
+    const length = Math.hypot(x-previous.x,y-previous.y);
+    if (length > 1e-8) samples.push({x,y,distance:previous.distance+length});
+    return samples.at(-1).distance;
+  }
+  for (let index = 1; index < anchors.length-1; index++) {
+    const [x,y] = anchors[index];
+    const [px,py] = anchors[index-1];
+    const [nx,ny] = anchors[index+1];
+    const incoming = Math.hypot(px-x,py-y);
+    const outgoing = Math.hypot(nx-x,ny-y);
+    const radius = Math.min(.85,incoming*.32,outgoing*.32);
+    const ax = x+(px-x)*radius/incoming, ay = y+(py-y)*radius/incoming;
+    const bx = x+(nx-x)*radius/outgoing, by = y+(ny-y)*radius/outgoing;
+    add(ax,ay);
+    for (let step = 1; step <= 8; step++) {
+      const t = step/8, u = 1-t;
+      const distance = add(u*u*ax+2*u*t*x+t*t*bx,u*u*ay+2*u*t*y+t*t*by);
+      if (step === 4) waypoints.push(distance);
+    }
+  }
+  if (anchors.length > 1) waypoints.push(add(...anchors.at(-1)));
+  const length = samples.at(-1).distance;
+
+  function locate(distance) {
+    if (distance <= 0) return samples[0];
+    if (distance >= length) return samples.at(-1);
+    let lo = 0, hi = samples.length-1;
+    while (hi-lo > 1) {
+      const mid = Math.floor((lo+hi)/2);
+      if (samples[mid].distance <= distance) lo = mid;
+      else hi = mid;
+    }
+    const a = samples[lo], b = samples[hi];
+    const t = (distance-a.distance)/(b.distance-a.distance);
+    return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  }
+  return {
+    moves:waypoints.length-1,
+    pose(time, heading) {
+      const move = Math.floor(time);
+      const from = waypoints[move] ?? length;
+      const to = waypoints[move+1] ?? length;
+      const distance = from+(to-from)*(time-move);
+      const {x,y} = locate(distance);
+      const before = locate(distance-.14);
+      const after = locate(distance+.14);
+      const dx = after.x-before.x, dy = after.y-before.y;
+      return {x,y,heading:Math.hypot(dx,dy) > 1e-6 ? Math.atan2(dy,dx)*180/Math.PI : heading};
+    },
+  };
+}
+
+function startReplay() {
+  if (!replayAvailable() || replayRun) return;
+  cancelFinishSequence();
+  const scene = byId('replay-board');
+  const {width,height,finish} = courseFor(room);
+  scene.replaceChildren();
+  fullView(scene,fieldBounds(courseFor(room)));
+  drawSurface(courseFor(room),scene);
+  const finishLine=RaceAtelier.gateView(finish).stripe();
+  svg('line',{...finishLine,stroke:'#f2eee2','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
+  const players = room.players;
+  const cars = players.map((_,index) => drawFormulaCar(scene,pilotColor(index)));
+  const paths = players.map(player => makeReplayPath(player.trail));
+  const moves = Math.max(...paths.map(path => path.moves));
+  const duration = Math.max(1400,Math.min(16000,moves*235));
+  const start = courseFor(room).start;
+  const headings = players.map(() => RaceAtelier.gateView(start).angle);
+  const run = {frame:0,paused:false,last:null,elapsed:0,tick:null};
+  replayRun = run;
+
+  function positionCar(path,index,time) {
+    const {x,y,heading} = path.pose(time,headings[index]);
+    headings[index] = heading;
+    cars[index].setAttribute('transform',`translate(${x} ${y}) rotate(${heading}) scale(1.55)`);
+    const dot = byId('map-car-'+index);
+    dot?.setAttribute('cx',x);
+    dot?.setAttribute('cy',y);
+  }
+  paths.forEach((path,index) => positionCar(path,index,0));
+  run.tick = timestamp => {
+    if (replayRun !== run || run.paused) return;
+    if (run.last !== null) run.elapsed += Math.min(timestamp-run.last,100);
+    run.last = timestamp;
+    const progress = Math.min(1,run.elapsed/duration);
+    paths.forEach((path,index) => positionCar(path,index,progress*path.moves));
+    if (run.elapsed >= duration+1300) {
+      stopReplay();
+    } else {
+      run.frame = requestAnimationFrame(run.tick);
+    }
+  };
+  updateReplayControls();
+  run.frame = requestAnimationFrame(timestamp => {
+    if(replayRun!==run)return;
+    try{scene.scrollIntoView({block:'center',behavior:'auto'});}catch{scene.scrollIntoView();}
+    run.tick(timestamp);
+  });
+}
+
+function bindReplay() {
+  byId('replay-toggle').addEventListener('click',() => {
+    if (replayRun) stopReplay();
+    else startReplay();
+  });
+  byId('replay-pause').addEventListener('click',() => {
+    if (!replayRun) return;
+    replayRun.paused = !replayRun.paused;
+    if (replayRun.paused) cancelAnimationFrame(replayRun.frame);
+    else {
+      replayRun.last = null;
+      replayRun.frame = requestAnimationFrame(replayRun.tick);
+    }
+    updateReplayControls();
+  });
+}
+
+function layoutRaceControls(racing) {
+  byId('race-hud').hidden = !racing;
+  byId('race-dock').hidden = !racing;
+  for (const [node,inRace,outsideRace] of [
+    ['players','race-positions','result-positions'],
+    ['minimap-panel','race-map','result-map'],
+    ['turn-controls','race-dock','result-turn'],
+    ['message','race-dock','control-panel'],
+  ]) {
+    const element = byId(node);
+    const destination = byId(racing ? inRace : outsideRace);
+    if (element.parentNode !== destination) destination.append(element);
+  }
+}
+
+function render() {
+  byId('forfeit').hidden=room?.state!=='racing'||room.players[room.you]?.forfeit;
+  if(room)recordRace(room,'En direct',[room.you]);
+  entry.hidden = Boolean(room);
+  game.hidden = !room;
+  const racing = room?.state === 'racing';
+  document.querySelector('.shell').classList.toggle('playing',racing);
+  layoutRaceControls(racing);
+  for (const button of entry.querySelectorAll('button')) button.disabled = pending;
+  const active = room?.state === 'racing' ? room.players[room.turn] : null;
+  const course = courseFor(room);
+  const myTurn = active && room.you === room.turn;
+  const choices = myTurn ? options(room) : [];
+  byId('zoom-controls').hidden = !active;
+  byId('zoom-out').disabled = zoom === 0;
+  byId('zoom-in').disabled = zoom === zoomSizes.length-1;
+  byId('toggle-zoom').textContent = zoom ? 'Vue entière' : 'Recentrer';
+  byId('recenter-board').hidden = !active || !zoom || camera === null;
+  draw(active,choices);
+  updateReplayControls();
+  updateClock();
+  if (!room) return;
+  byId('display-code').textContent = room.code;
+  const lobby = byId('lobby-heading');
+  if (lobby) lobby.hidden = room.state !== 'lobby';
+  byId('leave').hidden = room.state === 'racing';
+  byId('minimap-panel').hidden = room.state === 'lobby';
+  if (room.state !== 'lobby') drawMinimap(course);
+  const list = byId('players');
+  list.replaceChildren();
+  const ordered = room.state === 'lobby' ? room.players.map((player,index) => ({player,index})) : standings(room);
+  ordered.forEach(({player,index,rank}) => {
+    const row = document.createElement('li');
+    row.classList.toggle('active',player===active);
+    const marker = document.createElement('i');
+    marker.style.backgroundColor = pilotColor(index);
+    const name = document.createElement('span');
+    name.textContent = player.name+(player.forfeit?' · Forfait':'');
+    const speed = document.createElement('span');
+    speed.textContent = room.state === 'lobby' ? (index === room.host ? 'Hôte' : player.member?'Pilote':'Invité') :
+      'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));
+    if (room.lapGoal) speed.textContent = `${player.laps}/${room.lapGoal} tours · ${speed.textContent}`;
+    if (rank) {
+      const position = document.createElement('strong');
+      position.className = 'position';
+      position.textContent = rank === 1 ? '1er' : rank+'e';
+      row.append(position);
+    }
+    row.append(marker,name,speed);
+    list.append(row);
+  });
+  const status = byId('status');
+  const roundCount = byId('round-count');
+  const lapNotice = byId('lap-notice');
+  const lastLap = room.state === 'racing' ? room.lastLap : null;
+  lapNotice.hidden = !lastLap;
+  lapNotice.textContent = lastLap ?
+    `${room.players[lastLap.index].name} boucle le tour ${lastLap.laps}/${room.lapGoal}.` : '';
+  const completedRounds = room.state === 'finished' ? room.round : room.round-1;
+  roundCount.hidden = room.state === 'lobby';
+  roundCount.textContent = `Manches terminées · ${completedRounds}`;
+  if (active) {
+    const total = room.lapGoal ?? 1;
+    byId('race-round').textContent = completedRounds;
+    byId('race-lap').textContent = `${Math.min((active.laps ?? 0)+1,total)}/${total}`;
+  }
+  const hint = byId('hint');
+  primary.hidden = true;
+  primaryAction = null;
+  const showButton = (label,action,disabled = false) => {
+    primary.hidden = false;
+    primary.textContent = label;
+    primary.disabled = pending || disabled;
+    primaryAction = action;
+  };
+  if (room.state === 'lobby') {
+    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur 4';
+    hint.textContent = room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
+    if (room.you === room.host) showButton('Lancer la course','start',room.players.length < 2);
+  } else if (room.state === 'finished') {
+    const names = room.winners.map(index => room.players[index].name).join(' et ');
+    status.textContent = room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
+    const distance = Math.round(room.players[room.winners[0]].finish*100)/100;
+    hint.textContent = room.byForfeit?'Victoire par forfait.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
+    if (!room.players.some(p=>p.forfeit) && room.you === room.host) showButton('Rejouer','restart');
+  } else {
+    status.textContent = 'Au tour de '+active.name;
+    const canMove = choices.some(choice => !choice.blocked);
+    hint.textContent = '';
+    if (myTurn) {
+      hint.textContent = !canMove ? 'Toutes les destinations sont bloquées.' :
+        selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
+        active.recovery ? `Retour en première · ${active.recovery} déplacement(s) d’une case.` :
+        !inside(active.x,active.y,course) ? 'Reviens sur la piste à vitesse 1.' : 'Choisis une intersection sur la grille.';
+      if (room.players.some(player => player.finish !== null)) {
+        hint.textContent = 'Arrivée franchie. Finissez la manche. '+hint.textContent;
+      }
+      if (selected && room.doubleConfirm && !document.documentElement.classList.contains('pad-active')) hint.textContent += ' Deux pressions rapides sur la même case valident le coup.';
+      showButton(canMove ? 'Valider le déplacement' : 'Passer le tour','move',canMove&&!selected);
+    }
+  }
+}
+
+
+
+entry.addEventListener('submit',event => {
+  event.preventDefault();
+  const name = byId('name').value.trim();
+  if (!name) { notice('Entre ton pseudo.'); return; }
+  const joining = !member || event.submitter?.value === 'join';
+  const code = roomInput.value.trim().toUpperCase();
+  if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
+  busy(async () => {
+    const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
+    if(!member)localStorage.setItem('cq-name',name);
+    remember(data);
+  });
+});
+
+function submitAction() {
+  if (!room || !primaryAction) return;
+  const action = primaryAction;
+  const move = selected;
+  busy(async () => {
+    const result = await request('/'+room.code+'/'+action,{revision:room.revision,
+      ...(action==='move' ? {x:move?.x ?? null,y:move?.y ?? null} : {})});
+    setRoom(result.room);
+  });
+}
+primary.addEventListener('click',submitAction);
+function confirmMove() { if(primaryAction === 'move') submitAction(); }
+RacePad.bindRace({
+  room:()=>room, selected:()=>selected, busy:()=>pending, options,
+  origin(current){
+    const p=current.players[current.turn];
+    const recovering=p.recovery>0 || !inside(p.x,p.y,courseFor(current));
+    return {x:p.x+(recovering?0:p.vx),y:p.y+(recovering?0:p.vy)};
+  },
+  select(next){
+    lastChoicePress=null;selected=next;
+    if(next && zoom){
+      const view=board.viewBox.baseVal;
+      if(next.x-.5<view.x || next.y-.5<view.y || next.x+.5>view.x+view.width || next.y+.5>view.y+view.height)
+        camera={x:next.x,y:next.y};
+    }
+    render();
+  },
+  canConfirm:()=>primaryAction==='move' && !primary.hidden && !primary.disabled,
+  confirm:confirmMove
+});
+bindZoom();
+bindPan();
+bindMinimap();
+bindReplay();
+byId('invite').addEventListener('click',async () => {
+  const url = new URL(location.href);
+  url.searchParams.set('salle',room.code);
+  try {
+    await navigator.clipboard.writeText(window.RaceView?RaceView.publicURL(url.href):url.href);
+    notice('Lien d’invitation copié.');
+  } catch {
+    notice('Lien d’invitation · '+(window.RaceView?RaceView.publicURL(url.href):url.href));
+  }
+});
+async function exitRoom(event){
+  event?.preventDefault();
+  if(!room){goScreen('index.html');return;}
+  if(pending)return;
+  if(room.state==='racing' && !confirm('Quitter cette course et déclarer forfait ?'))return;
+  if(room.state==='racing'||room.state==='lobby'){
+    pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing')recordRace(data.room,'En direct',[room.you]);}catch(error){notice(error.message);return;}finally{pending=false;}
+  }
+  if (pending) return;
+  stopReplay();
+  roomInput.value = room.code;
+  room = null;
+  token = null;
+  selected = null;
+  camera = null;
+  zoom = 0;
+  localStorage.removeItem(identityKey('cq-last'));
+  history.replaceState(null,'',location.pathname);
+  notice();
+  goScreen('index.html');
+}
+for(const id of ['leave','forfeit','home'])byId(id).onclick=exitRoom;
+document.querySelector('.mast a').onclick=exitRoom;
+
+render();
+const resumeCode = inviteCode || localStorage.getItem(identityKey('cq-last'));
+const resumeToken = resumeCode && localStorage.getItem(identityKey('cq-token-'+resumeCode));
+if (resumeToken) busy(async () => {
+  const data = await request('/'+resumeCode,undefined,resumeToken);
+  remember({...data,token:resumeToken});
+});
+setInterval(refresh,1400);
+listRooms();
+document.addEventListener('visibilitychange',() => { if (!document.hidden) refresh(); });
+
+function updateClock() {
+  const clock=byId('clock');
+  clock.hidden=room?.state!=='racing';
+  if(!clock.hidden) clock.textContent=Math.max(0,Math.ceil((room.deadline-Date.now())/1000))+' s';
+}
+setInterval(updateClock,250);
+
+}
