@@ -9,16 +9,33 @@ import { courseFor } from './game.mjs';
 
 const db=await openDatabase();
 await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
+await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY REFERENCES rooms(code) ON DELETE CASCADE, seen BIGINT NOT NULL)');
 const profiles=await accounts(db);
 const circuits=await catalogue(db);
 await loadBundledCircuits(db,circuits);
 console.log('Raceapp storage: '+db.kind);
 const store={
-  insert:async room=>(await db.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1,
+  insert:room=>db.transaction(async tx=>{
+    const created=(await tx.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1;
+    if(created&&room.public)await tx.run('INSERT INTO public_lobbies(code,seen) VALUES($1,$2)',room.code,Date.now());
+    return created;
+  }),
+  async listPublic(){
+    const rows=await db.all('SELECT r.data FROM public_lobbies l JOIN rooms r ON r.code=l.code WHERE l.seen>$1 ORDER BY l.seen DESC LIMIT 100',Date.now()-120000);
+    return rows.flatMap(row=>{
+      const r=JSON.parse(row.data);
+      if(!r.public||r.state!=='lobby'||r.players.length>=4)return [];
+      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:4}];
+    });
+  },
+  async touchLobby(room){
+    if(room.public&&room.state==='lobby')await db.run('UPDATE public_lobbies SET seen=$1 WHERE code=$2 AND seen<$3',Date.now(),room.code,Date.now()-20000);
+  },
   get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
   official:id=>circuits.get(id),
   update:room=>db.transaction(async tx=>{
     const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
+    if(changed&&room.state!=='lobby')await tx.run('DELETE FROM public_lobbies WHERE code=$1',room.code);
     if(changed&&room.raceId&&room.started){
       const name=room.design?.name||courseFor(room).name||'Hightland';
       for(const [i,p] of room.players.entries()){

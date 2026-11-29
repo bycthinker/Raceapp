@@ -36,10 +36,11 @@ export async function api(request, store, user=null) {
     const match = /^\/api\/rooms(?:\/([A-Z2-9]{6})(?:\/(join|start|move|restart|leave))?)?$/.exec(path);
     if (!match) throw new GameError('Adresse inconnue.',404);
     const [,code,action] = match;
+    if(request.method==='GET'&&!code)return json({rooms:await store.listPublic()});
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom } = await request.json();
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
@@ -55,7 +56,7 @@ export async function api(request, store, user=null) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,public:publicRoom===true,accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
@@ -78,6 +79,7 @@ export async function api(request, store, user=null) {
     if (you>=0 && room.players[you].accountId && room.players[you].accountId!==user?.id) you=-1;
     if (request.method === 'GET' && !action) {
       if (you < 0) throw new GameError('Rejoins la salle pour voir la course.',403);
+      if(room.state==='lobby'&&you===hostSeat(room))await store.touchLobby(room);
       return json({ room:view(room,token) });
     }
     if (request.method !== 'POST' || !action) throw new GameError('Action inconnue.',405);

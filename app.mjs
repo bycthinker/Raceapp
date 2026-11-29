@@ -17,11 +17,12 @@ byId('name').value = member?.name || localStorage.getItem('cq-name') || '';
 byId('name').readOnly=Boolean(member);
 byId('account-link').href=RaceProfile.accountLink();
 byId('account-link').textContent=member?'Mon compte':'Se connecter ou créer un compte';
-byId('online-profile').textContent=member?'Pilote connecté · '+member.name:'Mode invité · Entre un pseudo et le code du salon.';
+byId('online-profile').textContent=member?'Pilote connecté · '+member.name:'Mode invité · Choisis une partie publique ou entre un code.';
 entry.querySelector('[value="create"]').hidden=!member;
 if (!member) {
   for (const selector of ['#track','#lap-goal','label[for="track"]','label[for="lap-goal"]']) entry.querySelector(selector).hidden=true;
-  roomInput.required=true;
+  byId('public-setting').hidden=true;
+  roomInput.required=false;
 }
 
 let room = null;
@@ -123,6 +124,36 @@ async function busy(operation) {
   }
 }
 
+let browsing=false;
+async function listRooms(){
+  if(room||browsing||document.hidden)return;
+  browsing=true;
+  const list=byId('public-rooms'),status=byId('public-status');
+  try{
+    const data=await request('',undefined,null);
+    if(room)return;
+    const existing=new Map([...list.children].map(node=>[node.dataset.code,node]));
+    for(const r of data.rooms){
+      let row=existing.get(r.code);
+      if(!row){
+        row=document.createElement('div');row.className='public-room-row';row.dataset.code=r.code;
+        const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),join=document.createElement('button');
+        info.append(title,meta);join.type='button';join.textContent='Rejoindre';row.append(info,join);
+        join.onclick=()=>{roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
+        list.append(row);
+      }
+      existing.delete(r.code);
+      row.querySelector('strong').textContent=r.circuit+' · '+r.host;
+      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+r.lapGoal+' tour'+(r.lapGoal>1?'s':'');
+      row.querySelector('button').disabled=pending;
+    }
+    for(const node of existing.values())node.remove();
+    status.textContent=data.rooms.length?'Choisis un salon pour rejoindre la course.':'Aucune partie ouverte pour le moment.';
+  }catch{status.textContent='Liste indisponible. Réessaie.';}finally{browsing=false;}
+}
+byId('refresh-rooms').onclick=listRooms;
+setInterval(listRooms,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)listRooms();});
 let lastChoicePress=null;
 function svg(tag, attrs, parent = board) {
   const node = document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -864,7 +895,7 @@ entry.addEventListener('submit',event => {
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });
@@ -947,6 +978,7 @@ if (resumeToken) busy(async () => {
   remember({...data,token:resumeToken});
 });
 setInterval(refresh,1400);
+listRooms();
 document.addEventListener('visibilitychange',() => { if (!document.hidden) refresh(); });
 
 function updateClock() {
