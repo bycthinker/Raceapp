@@ -2,6 +2,14 @@ const RaceHistory=(()=>{
   const guestPrefix='raceapp:result:';
   const prefix=owner=>'raceapp:pending:'+owner+':';
   let sending=false;
+  const secondaryPending=new Map();
+  async function syncSeats(){
+    for(const [key,item] of secondaryPending){
+      if(item.sending)continue;item.sending=true;
+      try{await RaceProfile.request('/api/history',item.body,{keepalive:true,headers:{'Content-Type':'application/json','X-Race-Seat':item.seat}});if(secondaryPending.get(key)===item)secondaryPending.delete(key);}
+      catch{item.sending=false;}
+    }
+  }
   function keys(){try{return Object.keys(localStorage);}catch{return [];}}
   function result(room,p,i) {
     if(p.forfeit)return 'Forfait';
@@ -31,6 +39,21 @@ const RaceHistory=(()=>{
     if (!room?.raceId || !['racing','finished'].includes(room.state) || mode==='Tutoriel')return;
     // Les résultats du direct sont déjà enregistrés par le serveur pour tous les comptes.
     if(mode==='En direct' && room.players[room.you]?.member)return;
+    if(room.participants){
+      for(const [seat,participant] of room.participants.entries()){
+        const p=room.players[participant.playerIndex];if(!p)continue;
+        const state=result(room,p,participant.playerIndex),account=participant.account;
+        const key=room.raceId+':'+seat;
+        room.savedSeats??={};if(room.savedSeats[key]===state)continue;
+        room.savedSeats[key]=state;
+        if(account?.user){
+          const body={owner:account.user.id,race:room.raceId,mode,circuit:room.circuitName,result:state,started:room.started,difficulty:room.difficulty,clean:state!=='En cours'&&!p.hadExit};
+          if(account.seat){if(state!=='En cours')secondaryPending.set(key,{body,seat:account.seat});}
+          else try{localStorage.setItem(prefix(body.owner)+room.raceId,JSON.stringify(body));}catch{}
+        }else try{localStorage.setItem(guestPrefix+key,JSON.stringify({name:participant.name,mode,result:state}));}catch{}
+      }
+      void sync();void syncSeats();return;
+    }
     for(const i of indexes) {
       const p=room.players[i];if(!p)continue;
       const state=result(room,p,i);
@@ -85,7 +108,8 @@ const RaceHistory=(()=>{
     empty.hidden=groups.size>0;
   }
   document.addEventListener('DOMContentLoaded',async()=>{await RaceProfile.ready;if(document.querySelector('#stats-body'))await display();else await sync();});
-  window.addEventListener('online',sync);
+  window.addEventListener('online',()=>{void sync();void syncSeats();});
+  setInterval(()=>{if(secondaryPending.size)void syncSeats();},5000);
   return {record,sync};
 })();
 function recordRace(room,mode,indexes){RaceHistory.record(room,mode,indexes);}

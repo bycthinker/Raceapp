@@ -24,7 +24,7 @@ const store={
       for(const [i,p] of room.players.entries()){
         if(!p.accountId)continue;
         const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
-        await profiles.history(p.accountId,'direct-'+room.raceId,'En direct',name,result,room.started,tx);
+        await profiles.history(p.accountId,'direct-'+room.raceId,'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit});
       }
     }
     return changed;

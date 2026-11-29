@@ -537,6 +537,7 @@ function play(room, x, y) {
     const course = courseFor(room);
     const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
     countProgress(room,player,move,course);
+    if(move.offTrack)player.hadExit=true;
     player.recovery = recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
     Object.assign(player,{ x:move.x, y:move.y, vx:move.vx, vy:move.vy });
     player.trail.push([move.x,move.y]);
@@ -843,6 +844,8 @@ function pickAiMove(state){
   return best;
 }
 
+const seatProfiles=new Map();
+let seatBusy=false;
 function refreshNames() {
   const fields = byId('names');
   for (const field of fields.querySelectorAll('input[data-index]')) names[Number(field.dataset.index)] = field.value;
@@ -856,14 +859,44 @@ function refreshNames() {
     field.value = names[index];
     field.maxLength = 24;
     if(ai && index===1) field.readOnly=true;
-    if(index===0 && RaceProfile.user){field.value=RaceProfile.user.name;field.readOnly=true;}
+    const account=index===0?RaceProfile.user:seatProfiles.get(index)?.user;
+    if(account){field.value=account.name;field.readOnly=true;}
     field.required = true;
     const style=pilotStyles[index];
     const color=document.createElement('input');color.type='color';color.value=style.color;color.setAttribute('aria-label','Couleur joueur '+(index+1));color.addEventListener('input',()=>style.color=color.value);
     const shape=document.createElement('select');shape.setAttribute('aria-label','Forme joueur '+(index+1));
     for(const [value,title] of [['circle','● Boule'],['cross','✚ Croix'],['square','■ Carré'],['triangle','▲ Triangle']])shape.add(new Option(title,value));
     shape.value=style.shape;shape.addEventListener('change',()=>style.shape=shape.value);
-    fields.append(label,field);if(!relay || index%2===0)fields.append(color,shape);
+    fields.append(label,field);
+    if(!solo&&!ai&&(index>0||!RaceProfile.user)){
+      const seatBox=document.createElement('div');seatBox.className='seat-account';
+      const status=document.createElement('small');status.textContent=account?'Compte connecté · statistiques synchronisées':'Invité · statistiques locales';
+      seatBox.append(status);
+      if(index===0){const link=document.createElement('a');link.href=RaceProfile.accountLink();link.textContent='Se connecter';seatBox.append(link);}
+      else{
+        const toggle=document.createElement('button');toggle.type='button';toggle.textContent=account?'Rester invité':'Identifier ce pilote';
+        seatBox.append(toggle);
+        if(account)toggle.onclick=()=>{seatProfiles.delete(index);names[index]='Joueur '+(index+1);field.value=names[index];refreshNames();};
+        else {
+          const login=document.createElement('div');login.hidden=true;
+          const name=document.createElement('input');name.placeholder='Pseudo du pilote';name.autocomplete='off';name.maxLength=24;
+          const password=document.createElement('input');password.type='password';password.placeholder='Mot de passe';password.autocomplete='off';
+          const submit=document.createElement('button');submit.type='button';submit.textContent='Connexion';
+          const message=document.createElement('small');message.setAttribute('role','status');
+          login.append(name,password,submit,message);seatBox.append(login);toggle.onclick=()=>{login.hidden=!login.hidden;if(!login.hidden)name.focus();};
+          submit.onclick=async()=>{
+            if(seatBusy)return;seatBusy=true;submit.disabled=true;
+            try{
+              const data=await RaceProfile.request('/api/account/seat',{name:name.value,password:password.value});
+              if(data.user.id===RaceProfile.user?.id||[...seatProfiles.values()].some(p=>p.user.id===data.user.id))throw Error('Ce compte occupe déjà une place.');
+              seatProfiles.set(index,data);password.value='';refreshNames();
+            }catch(e){message.textContent=e.message;}finally{password.value='';seatBusy=false;submit.disabled=false;}
+          };
+        }
+      }
+      fields.append(seatBox);
+    }
+    if(!relay || index%2===0)fields.append(color,shape);
   }
 }
 
@@ -880,7 +913,8 @@ function startRace() {
     ({...racer(field.value.trim() || 'Joueur '+(index+1),null,index,tutorial?ovalCourse:selectedCourse),...pilotStyles[index]}));
   if(relay){const drivers=players;players=[0,2].map((i,team)=>({...racer('Équipe '+(team?'B':'A'),null,team,selectedCourse),...pilotStyles[i],pilots:[drivers[i].name,drivers[i+1].name]}));}
   const lapGoal = byId('lap-goal').value === '2' ? 2 : 1;
-  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,relay,players,turn:0,you:0,round:1,state:'racing',winners:[],
+  const participants=Array.from(byId('names').querySelectorAll('input[data-index]'),(field,i)=>({name:field.value,playerIndex:relay?Math.floor(i/2):i,account:i===0?(RaceProfile.user?{user:RaceProfile.user}:null):seatProfiles.get(i)})).filter((_,i)=>!ai||i===0);
+  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,relay,participants,difficulty:ai?byId('ai-level').value:null,players,turn:0,you:0,round:1,state:'racing',winners:[],
     doubleConfirm:byId('double-confirm').checked };
   selected = null;
   camera = null;
@@ -1622,7 +1656,7 @@ function render(){
 entry.addEventListener('submit',async event => {
   event.preventDefault();
   await RaceProfile.ready;
-  if (room) return;
+  if (room || seatBusy) return;
   refreshNames();
   startRace();
 });

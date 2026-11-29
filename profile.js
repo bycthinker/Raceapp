@@ -14,7 +14,7 @@ globalThis.RaceProfile = (() => {
     if (location.protocol==='file:') return;
     try {
       const data=await request('/api/account');
-      profile.user=data.user;profile.available=true;
+      profile.user=data.user;profile.progress=data.progress;profile.available=true;
     } catch {}
   })();
   // Une page restaurée peut appartenir à un compte qui vient d’être déconnecté.
@@ -33,6 +33,16 @@ globalThis.RaceProfile = (() => {
   };
   document.addEventListener('DOMContentLoaded',async()=>{
     await profile.ready;
+    if(profile.user&&profile.progress){
+      const p=profile.progress;
+      for(const panel of document.querySelectorAll('[data-progression]')){
+        panel.hidden=false;
+        const title=document.createElement('strong');title.textContent='Niveau '+p.level+' · '+p.title;
+        const label=document.createElement('span');label.textContent=p.xp.toLocaleString('fr-BE')+' XP'+(p.next?' / '+p.next.toLocaleString('fr-BE')+' XP':'');
+        const bar=document.createElement('progress');bar.max=p.next?p.next-p.floor:1;bar.value=p.next?p.xp-p.floor:1;
+        panel.replaceChildren(title,label,bar);
+      }
+    }
     for (const link of document.querySelectorAll('[data-profile]')) {
       link.textContent=profile.user ? profile.user.name+' · Mon compte' : 'Invité · Se connecter';
       link.href=profile.accountLink();

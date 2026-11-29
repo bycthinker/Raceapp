@@ -88,3 +88,6 @@ Le mode Relais local oppose deux équipes de deux pilotes. Une voiture par équi
 
 ## Stockage PostgreSQL (0.9.1)
 Sur Render, définir DATABASE_URL avec la chaîne Neon dans Environment, jamais dans Git. Build Command : npm install. Start Command : npm start. Le serveur crée automatiquement les tables accounts, sessions, history, rooms, circuits et bundled_circuits. En production, une absence de DATABASE_URL arrête le démarrage plutôt que de perdre des données en utilisant un fichier éphémère. En développement local sans DATABASE_URL, SQLite reste disponible. Les anciennes données SQLite ne sont pas importées automatiquement. Les invités restent locaux; utiliser le même compte et la même URL sur tous les appareils.
+
+## Progression (0.9.2)
+Les XP sont enregistrés dans xp_events, une récompense par compte et course. Le niveau et le titre sont calculés côté serveur. Les pilotes secondaires s’identifient sans modifier le cookie principal; leur jeton limité aux résultats locaux reste en mémoire et expire après 12 heures. Les résultats secondaires en attente sont retentés tant que la page reste ouverte. Les résultats locaux sont déclaratifs et ne doivent pas servir à un futur classement compétitif vérifié. Les anciennes courses ne sont pas créditées rétroactivement. Tutoriel, records et goodies seront ajoutés séparément.

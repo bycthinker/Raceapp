@@ -339,6 +339,7 @@ function play(room, x, y) {
     const course = courseFor(room);
     const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
     countProgress(room,player,move,course);
+    if(move.offTrack)player.hadExit=true;
     player.recovery = recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
     Object.assign(player,{ x:move.x, y:move.y, vx:move.vx, vy:move.vy });
     player.trail.push([move.x,move.y]);
