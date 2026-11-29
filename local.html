@@ -117,7 +117,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
 .shell.playing #board > *{pointer-events:none}.shell.playing #board > .choice{pointer-events:auto}.shell.playing #board{touch-action:none;user-select:none;-webkit-user-select:none}
 .shell:not(.playing) .circuit svg[data-overview="true"]{height:auto;min-height:0;max-height:none;aspect-ratio:63.2/55.2}
 .shell #replay-board{aspect-ratio:63.2/55.2}
-</style><style>.race-nav{display:flex;align-items:center;gap:14px;max-width:1100px;margin:auto;padding:6px 16px}.race-nav #forfeit{width:auto;min-height:36px;padding:5px 12px}</style><script src="atelier-core.js"></script><script src="profile.js"></script><script src="stats.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="manette.css"><script src="manette.js"></script></head>
+</style><style>.race-nav{display:flex;align-items:center;gap:14px;max-width:1100px;margin:auto;padding:6px 16px}.race-nav #forfeit{width:auto;min-height:36px;padding:5px 12px}</style><script src="atelier-core.js"></script><script src="profile.js"></script><script src="stats.js"></script><script src="/palette.js"></script><script src="/reward.js"></script><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="manette.css"><script src="manette.js"></script></head>
 <body class="grid-scene">
   <nav class="race-nav" aria-label="Navigation"><button type="button" class="back-button" id="home">Retour</button><button id="forfeit" type="button" hidden>Déclarer forfait</button><div class="music-settings race-music"><button type="button" id="music-toggle" aria-pressed="true">Couper la musique</button><label for="music-volume">Volume</label><input id="music-volume" type="range" min="0" max="100" value="20"></div></nav><main class="shell">
     <header class="mast">
@@ -846,6 +846,10 @@ function pickAiMove(state){
 
 const seatProfiles=new Map();
 let seatBusy=false;
+function updateColorChoices(){
+ const fields=[...document.querySelectorAll('select[data-pilot-color]')];
+ for(const field of fields){const used=new Set(fields.filter(f=>f!==field).map(f=>f.value));for(const opt of field.options)opt.disabled=used.has(opt.value);}
+}
 function refreshNames() {
   const fields = byId('names');
   for (const field of fields.querySelectorAll('input[data-index]')) names[Number(field.dataset.index)] = field.value;
@@ -863,7 +867,10 @@ function refreshNames() {
     if(account){field.value=account.name;field.readOnly=true;}
     field.required = true;
     const style=pilotStyles[index];
-    const color=document.createElement('input');color.type='color';color.value=style.color;color.setAttribute('aria-label','Couleur joueur '+(index+1));color.addEventListener('input',()=>style.color=color.value);
+    const color=document.createElement('select');color.dataset.pilotColor=index;color.setAttribute('aria-label','Couleur joueur '+(index+1));
+    for(const [hex,name] of RacePalette){const opt=new Option('● '+name,hex);opt.style.color=hex;color.add(opt);}
+    color.value=style.color;color.style.color=style.color;
+    color.addEventListener('change',()=>{style.color=color.value;color.style.color=color.value;updateColorChoices();});
     const shape=document.createElement('select');shape.setAttribute('aria-label','Forme joueur '+(index+1));
     for(const [value,title] of [['circle','● Boule'],['cross','✚ Croix'],['square','■ Carré'],['triangle','▲ Triangle']])shape.add(new Option(title,value));
     shape.value=style.shape;shape.addEventListener('change',()=>style.shape=shape.value);
@@ -898,6 +905,7 @@ function refreshNames() {
     }
     if(!relay || index%2===0)fields.append(color,shape);
   }
+  const used=new Set();for(const field of fields.querySelectorAll('select[data-pilot-color]')){if(used.has(field.value)){field.value=RacePalette.find(([hex])=>!used.has(hex))[0];pilotStyles[Number(field.dataset.pilotColor)].color=field.value;field.style.color=field.value;}used.add(field.value);}updateColorChoices();
 }
 
 function startRace() {
@@ -1404,8 +1412,10 @@ function playFinishedReplay() {
     if(winners.length===1) names.style.color = pilotColor(winners[0]);
     seq.timer = setTimeout(() => {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
-      cancelFinishSequence();
-      if (replayAvailable()) startReplay();
+      const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
+      const hasAccount=!tutorial&&Boolean(race.participants?.some(p=>p.account?.user));
+      if(!hasAccount){finish();return;}
+      RaceReward.show(content,race,false,valid).then(()=>{if(valid())seq.timer=setTimeout(finish,2600);},finish);
     }, 1500);
   }, 1500);
 }

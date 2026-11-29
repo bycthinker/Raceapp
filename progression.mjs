@@ -26,6 +26,7 @@ export async function progression(db){
      const xp=points(mode,result,details);
      if(xp)await tx.run('INSERT INTO xp_events(owner,race,points) VALUES($1,$2,$3) ON CONFLICT(owner,race) DO NOTHING',owner,race,xp);
    },
+   async receipt(owner,race){const row=await db.get('SELECT points FROM xp_events WHERE owner=$1 AND race=$2',owner,race);const finished=await db.get('SELECT result FROM history WHERE owner=$1 AND race=$2',owner,race);if(!finished||finished.result==='En cours')return null;const p=await this.get(owner),earned=Number(row?.points??0);return {earned,before:levelInfo(Math.max(0,p.xp-earned)),after:p};},
    async get(owner){const row=await db.get('SELECT COALESCE(SUM(points),0) AS xp FROM xp_events WHERE owner=$1',owner);return levelInfo(Number(row?.xp??0));}
  };
 }

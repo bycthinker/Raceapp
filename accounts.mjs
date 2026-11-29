@@ -50,6 +50,15 @@ export async function accounts(db) {
   async function route(request,user,{address,secure}) {
     const path = new URL(request.url).pathname;
     if (path==='/api/account' && request.method==='GET') return response({user,progress:user?await xp.get(user.id):null});
+    if(path==='/api/account/reward'&&request.method==='GET'){
+      let owner=user?.id;
+      const seat=request.headers.get('X-Race-Seat');
+      if(seat){if(!/^[a-f0-9]{64}$/.test(seat))return fail('Session invalide.',403);owner=(await db.get('SELECT owner FROM seat_sessions WHERE digest=$1 AND expiry>$2',hash(seat),Date.now()))?.owner;}
+      if(!owner)return fail('Connexion nécessaire.',401);
+      const race=new URL(request.url).searchParams.get('race');
+      if(!/^(local|direct)-[a-f0-9-]{36}$/.test(race||'')||(seat&&!race.startsWith('local-')))return fail('Course invalide.',400);
+      return response({reward:await xp.receipt(owner,race)});
+    }
     if (path==='/api/history') {
       if (request.method==='GET' && !user) return fail('Connecte-toi pour retrouver tes courses.',401);
       if (request.method==='GET') return response({races:(await db.all('SELECT race,mode,circuit,result,started FROM history WHERE owner=$1 ORDER BY started DESC,race',user.id)).map(r=>({...r,started:Number(r.started)}))});

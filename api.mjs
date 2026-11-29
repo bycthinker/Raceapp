@@ -1,3 +1,4 @@
+import './palette.js';
 import { racer, play, courseFor,seasonCourses, advanceTurn, forfeitRace } from './game.mjs';
 
 class GameError extends Error {
@@ -25,7 +26,16 @@ function view(room, token) {
   const you = room.players.findIndex(player => player.token === token);
   return { ...room, you, host:hostSeat(room), players:room.players.map(({token,accountId,...player}) => ({...player,member:Boolean(accountId)})) };
 }
-function appearance(shape,color){return {shape:['circle','cross','square','triangle'].includes(shape)?shape:'circle',...(/^#[0-9a-f]{6}$/i.test(color)?{color}:{})};}
+function appearance(shape,color,players=[]){
+ const used=new Set(players.map(p=>String(p.color).toLowerCase()));
+ const allowed=RacePalette.map(([hex])=>hex);
+ const requested=String(color).toLowerCase();
+ return {shape:['circle','cross','square','triangle'].includes(shape)?shape:'circle',color:allowed.includes(requested)&&!used.has(requested)?requested:allowed.find(hex=>!used.has(hex))};
+}
+function uniqueColors(room){
+ const used=[];
+ for(const p of room.players){Object.assign(p,appearance(p.shape,p.color,used));used.push(p);}
+}
 function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,...appearance(driver.shape,driver.color)};
 }
@@ -91,7 +101,7 @@ export async function api(request, store, user=null) {
       if (room.state !== 'lobby' || room.players.length >= 4) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
       const { name,shape,color } = await request.json();
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,...appearance(shape,color)});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,...appearance(shape,color,room.players)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();
@@ -107,11 +117,13 @@ export async function api(request, store, user=null) {
         if (you !== hostSeat(room) || room.state !== 'lobby' || room.players.length < 2) {
           throw new GameError('L’hôte peut lancer la course dès que deux joueurs sont prêts.',409);
         }
+        uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
       } else if (action === 'restart') {
         if (you !== hostSeat(room) || room.state !== 'finished') throw new GameError('L’hôte peut relancer une course terminée.',409);
         room.players = room.players.filter(p=>!p.forfeit).map((driver,index) => resetDriver(driver,index,room));
         if(room.players.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
+        uniqueColors(room);
         Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null});
       } else {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);

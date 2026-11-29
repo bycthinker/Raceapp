@@ -12,6 +12,7 @@ const inviteCode = new URL(location.href).searchParams.get('salle') ?? '';
 const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
 if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
+const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>colorPicker.style.color=colorPicker.value;
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
 roomInput.value = inviteCode.toUpperCase();
@@ -87,6 +88,7 @@ function remember(data) {
   url.searchParams.set('salle',code);
   history.replaceState(null,'',url);
   setRoom(data.room);
+  const assigned=data.room.players[data.room.you]?.color;if(assigned&&assigned!==colorPicker.value){colorPicker.value=assigned;colorPicker.style.color=assigned;notice('Couleur déjà prise : couleur disponible attribuée automatiquement.');}
 }
 
 async function refresh() {
@@ -638,8 +640,10 @@ function playFinishedReplay() {
     if(winners.length===1) names.style.color = pilotColor(winners[0]);
     seq.timer = setTimeout(() => {
       if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
-      cancelFinishSequence();
-      if (replayAvailable()) startReplay();
+      const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
+      const hasAccount=Boolean(race.players[race.you]?.member);
+      if(!hasAccount){finish();return;}
+      RaceReward.show(content,race,true,valid).then(()=>{if(valid())seq.timer=setTimeout(finish,2600);},finish);
     }, 1500);
   }, 1500);
 }

@@ -1,0 +1,1 @@
+globalThis.RacePalette=[["#f5bf63","Or"],["#64e2c3","Turquoise"],["#ff829e","Rose"],["#b5a4ff","Violet"],["#ff5555","Rouge"],["#57a5ff","Bleu"],["#a4e65b","Vert citron"],["#ff963f","Orange"],["#f3f4f6","Blanc"],["#d591e2","Mauve"]];

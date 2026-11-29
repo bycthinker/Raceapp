@@ -53,6 +53,8 @@ const files = new Map([
   ['/stats',['stats.html','text/html; charset=utf-8']],
   ['/manette.js',['manette.js','text/javascript']],
   ['/music.js',['music.js','text/javascript']],
+  ['/palette.js',['palette.js','text/javascript']],
+  ['/reward.js',['reward.js','text/javascript']],
   ['/router.js',['router.js','text/javascript']],
   ['/view-bridge.js',['view-bridge.js','text/javascript']],
   ['/manette.css',['manette.css','text/css']],
