@@ -85,3 +85,6 @@ En local à plusieurs, passer la manette au pilote suivant après chaque coup. L
 ## Musique et relais (0.5)
 Le jingle est une séquence de notes originale synthétisée par Web Audio dans `music.js`, sans échantillon ni enregistrement tiers. Le volume et l’activation sont conservés sur l’appareil. Les navigateurs peuvent exiger une première interaction avant de jouer le son.
 Le mode Relais local oppose deux équipes de deux pilotes. Une voiture par équipe, deux tours, le second pilote reprend la position et la vitesse au premier passage de la ligne. Les statistiques distinguent le mode Relais. Le championnat et le relais en ligne ne sont pas encore implémentés.
+
+## Stockage PostgreSQL (0.9.1)
+Sur Render, définir DATABASE_URL avec la chaîne Neon dans Environment, jamais dans Git. Build Command : npm install. Start Command : npm start. Le serveur crée automatiquement les tables accounts, sessions, history, rooms, circuits et bundled_circuits. En production, une absence de DATABASE_URL arrête le démarrage plutôt que de perdre des données en utilisant un fichier éphémère. En développement local sans DATABASE_URL, SQLite reste disponible. Les anciennes données SQLite ne sont pas importées automatiquement. Les invités restent locaux; utiliser le même compte et la même URL sur tous les appareils.

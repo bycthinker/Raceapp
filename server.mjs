@@ -1,42 +1,34 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './database.mjs';
 import { Readable } from 'node:stream';
 import { api } from './api.mjs';
 import { accounts } from './accounts.mjs';
 import { catalogue, loadBundledCircuits } from './catalogue.mjs';
 import { courseFor } from './game.mjs';
 
-const db = new DatabaseSync(process.env.RACE_DATABASE || new URL('./race.sqlite',import.meta.url));
-db.exec('CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
-db.exec('PRAGMA busy_timeout=5000');
-const profiles = accounts(db);
-const circuits = catalogue(db);
+const db=await openDatabase();
+await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
+const profiles=await accounts(db);
+const circuits=await catalogue(db);
 await loadBundledCircuits(db,circuits);
-const insert = db.prepare('INSERT OR IGNORE INTO rooms VALUES (?, ?, ?)');
-const lookup = db.prepare('SELECT data FROM rooms WHERE code = ?');
-const update = db.prepare('UPDATE rooms SET revision = ?, data = ? WHERE code = ? AND revision = ?');
-const store = {
-  insert: room => insert.run(room.code,room.revision,JSON.stringify(room)).changes === 1,
-  get: code => JSON.parse(lookup.get(code)?.data ?? 'null'),
-  official: id => circuits.get(id),
-  update(room) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const changed=update.run(room.revision,JSON.stringify(room),room.code,room.revision-1).changes===1;
-      if (changed && room.raceId && room.started) {
-        const name=room.design?.name || courseFor(room).name || 'Hightland';
-        room.players.forEach((p,i)=>{
-          if (!p.accountId) return;
-          const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':
-            !room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
-          profiles.history(p.accountId,'direct-'+room.raceId,'En direct',name,result,room.started);
-        });
+console.log('Raceapp storage: '+db.kind);
+const store={
+  insert:async room=>(await db.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1,
+  get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
+  official:id=>circuits.get(id),
+  update:room=>db.transaction(async tx=>{
+    const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
+    if(changed&&room.raceId&&room.started){
+      const name=room.design?.name||courseFor(room).name||'Hightland';
+      for(const [i,p] of room.players.entries()){
+        if(!p.accountId)continue;
+        const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
+        await profiles.history(p.accountId,'direct-'+room.raceId,'En direct',name,result,room.started,tx);
       }
-      db.exec('COMMIT');
-      return changed;
-    } catch(error) { db.exec('ROLLBACK'); throw error; }
-  },
+    }
+    return changed;
+  })
 };
 const files = new Map([
   ['/',['index.html','text/html; charset=utf-8']],
@@ -97,9 +89,9 @@ createServer(async (incoming,outgoing) => {
         init.body = Buffer.concat(chunks);
       }
       const request=new Request(url,init);
-      const user=profiles.getUser(request);
+      const user=await profiles.getUser(request);
       if (url.pathname==='/api/circuits' && request.method==='GET') {
-        response=Response.json({circuits:circuits.list()},{headers:{'Cache-Control':'no-store'}});
+        response=Response.json({circuits:await circuits.list()},{headers:{'Cache-Control':'no-store'}});
       } else if (url.pathname.startsWith('/api/account') || url.pathname==='/api/history') {
         const secure=incoming.socket.encrypted || process.env.NODE_ENV==='production' || process.env.RENDER==='true';
         try { response=await profiles.route(request,user,{address:incoming.socket.remoteAddress,secure}); }

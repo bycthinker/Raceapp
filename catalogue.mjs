@@ -1,42 +1,32 @@
 import './atelier-core.js';
-import { readFile, readdir } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
-export function catalogue(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS circuits(id TEXT PRIMARY KEY, name TEXT NOT NULL, design TEXT NOT NULL)');
-  const find=db.prepare('SELECT design FROM circuits WHERE id=?');
-  const all=db.prepare('SELECT design FROM circuits ORDER BY name COLLATE NOCASE,id');
-  const upsert=db.prepare('INSERT INTO circuits VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,design=excluded.design');
+import {readFile,readdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+export async function catalogue(db){
+  await db.exec('CREATE TABLE IF NOT EXISTS circuits(id TEXT PRIMARY KEY, name TEXT NOT NULL, design TEXT NOT NULL)');
   return {
-    list:()=>all.all().map(row=>JSON.parse(row.design)),
-    get:id=>{const row=find.get(id);return row && JSON.parse(row.design);},
-    importFile(file){
+    list:async()=> (await db.all('SELECT design FROM circuits ORDER BY lower(name),id')).map(r=>JSON.parse(r.design)),
+    get:async id=>{const r=await db.get('SELECT design FROM circuits WHERE id=$1',id);return r&&JSON.parse(r.design);},
+    async importFile(file,tx=db){
       const design=RaceAtelier.fromFile(file);
       design.id='officiel-'+design.id.slice('perso-'.length);
-      upsert.run(design.id,design.name,JSON.stringify(design));
+      await tx.run('INSERT INTO circuits(id,name,design) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET name=excluded.name,design=excluded.design',design.id,design.name,JSON.stringify(design));
       return design;
     }
   };
 }
-
-
-export async function loadBundledCircuits(db, circuits, directory=new URL('./circuits/',import.meta.url)) {
-  db.exec('CREATE TABLE IF NOT EXISTS bundled_circuits(file TEXT PRIMARY KEY, digest TEXT NOT NULL)');
-  const installed=db.prepare('SELECT digest FROM bundled_circuits WHERE file=?');
-  const remember=db.prepare('INSERT INTO bundled_circuits VALUES(?,?) ON CONFLICT(file) DO UPDATE SET digest=excluded.digest');
+export async function loadBundledCircuits(db,circuits,directory=new URL('./circuits/',import.meta.url)){
+  await db.exec('CREATE TABLE IF NOT EXISTS bundled_circuits(file TEXT PRIMARY KEY,digest TEXT NOT NULL)');
   let files;
-  try { files=await readdir(directory); }
-  catch (error) { if (error.code==='ENOENT') return; throw error; }
-  for (const name of files.filter(n=>n.toLowerCase().endsWith('.json')).sort()) {
-    try {
+  try{files=await readdir(directory);}catch(e){if(e.code==='ENOENT')return;throw e;}
+  for(const name of files.filter(n=>n.toLowerCase().endsWith('.json')).sort()){
+    try{
       const contents=await readFile(new URL(encodeURIComponent(name),directory),'utf8');
       const digest=createHash('sha256').update(contents).digest('hex');
-      if (installed.get(name)?.digest===digest) continue;
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        circuits.importFile(JSON.parse(contents));
-        remember.run(name,digest);
-        db.exec('COMMIT');
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
-    } catch(error) { console.error('Circuit non importé ('+name+') : '+error.message); }
+      if((await db.get('SELECT digest FROM bundled_circuits WHERE file=$1',name))?.digest===digest)continue;
+      await db.transaction(async tx=>{
+        await circuits.importFile(JSON.parse(contents),tx);
+        await tx.run('INSERT INTO bundled_circuits(file,digest) VALUES($1,$2) ON CONFLICT(file) DO UPDATE SET digest=excluded.digest',name,digest);
+      });
+    }catch(error){console.error('Circuit non importé ('+name+') : '+error.message);}
   }
 }

@@ -42,7 +42,7 @@ export async function api(request, store, user=null) {
       const { lapGoal,course="r10",design:submitted,shape,color } = await request.json();
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
-        design=store.official(course);
+        design=await store.official(course);
         if (!design) throw new GameError('Circuit officiel inconnu.');
       }
       let selected;
