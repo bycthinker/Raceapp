@@ -698,7 +698,7 @@ function refreshNames() {
         if(account)toggle.onclick=()=>{seatProfiles.delete(index);names[index]='Joueur '+(index+1);field.value=names[index];refreshNames();};
         else {
           const login=document.createElement('div');login.hidden=true;
-          const name=document.createElement('input');name.placeholder='Pseudo du pilote';name.autocomplete='off';name.maxLength=24;
+          const name=document.createElement('input');name.placeholder='Pseudo du pilote';name.autocomplete='off';name.maxLength=254;
           const password=document.createElement('input');password.type='password';password.placeholder='Mot de passe';password.autocomplete='off';
           const submit=document.createElement('button');submit.type='button';submit.textContent='Connexion';
           const message=document.createElement('small');message.setAttribute('role','status');

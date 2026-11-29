@@ -17,24 +17,12 @@ globalThis.RaceReward={
    });
  },
  flag(container,valid){
-   // Draw a real moving checkerboard using a canvas; avoid SMIL/browser timing differences.
    container.replaceChildren();
-   const canvas=document.createElement('canvas');canvas.className='finish-flag-canvas';canvas.width=640;canvas.height=440;canvas.setAttribute('aria-hidden','true');
-   const h=document.createElement('h2');h.textContent='FIN DE COURSE';container.append(canvas,h);
-   const ctx=canvas.getContext('2d');
-   if(!ctx)return this.visibleAnimation(container,2200,valid,()=>{});
-   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-   function paint(t){
-     ctx.clearRect(0,0,640,440);
-     ctx.strokeStyle='#e2e8e4';ctx.lineWidth=12;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(100,35);ctx.lineTo(100,410);ctx.stroke();
-     const wave=(x,y)=>y+(reduced?0:20*Math.sin(x/72-t*Math.PI*6)*x/420);
-     for(let row=0;row<5;row++)for(let col=0;col<8;col++){
-       const x=col*52,y=50+row*52;
-       ctx.fillStyle=(row+col)%2?'#171b1b':'#f7f7f3';
-       ctx.beginPath();ctx.moveTo(110+x,wave(x,y));ctx.lineTo(110+x+52,wave(x+52,y));ctx.lineTo(110+x+52,wave(x+52,y+52));ctx.lineTo(110+x,wave(x,y+52));ctx.closePath();ctx.fill();
-     }
-   }
-   paint(0);return this.visibleAnimation(canvas,2200,valid,paint);
+   const flag=document.createElement('div');flag.className='finish-flag-stage';
+   flag.innerHTML='<svg viewBox="0 0 220 150" role="img" aria-label="Drapeau à damier"><path d="M25 12V142" stroke="#e2e8e4" stroke-width="6" stroke-linecap="round"/><g class="finish-flag-cloth"><path d="M29 15H189V115H29Z" fill="#fff"/>'+Array.from({length:5},(_,r)=>Array.from({length:8},(_,c)=>(r+c)%2?'<rect x="'+(29+c*20)+'" y="'+(15+r*20)+'" width="20" height="20" fill="#151919"/>':'').join('')).join('')+'</g></svg>';
+   const h=document.createElement('h2');h.textContent='FIN DE COURSE';container.append(flag,h);
+   return this.visibleAnimation(container,2400,valid,()=>{});
+
  },
  recap(container,race,ordered,perspective){
    const winners=race.winners||[], tied=winners.length>1;

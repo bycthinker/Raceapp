@@ -20,12 +20,26 @@ await (async()=>{
   el('guest').textContent=user?'Se déconnecter et jouer en invité':'Continuer en invité';
   el('session').textContent=user?'Connecté en tant que '+user.name+'.':
     profile.available?'Retrouve ton pilote et tes courses.':'Le compte pilote nécessite le serveur Raceapp. Le jeu local reste accessible.';
+  const meta=await profile.request('/api/account').catch(()=>({}));if(signal.aborted)return;
+  el('privacy-owner').textContent=meta.privacy?.controller&&meta.privacy?.contact?'Responsable : '+meta.privacy.controller+' · Contact : '+meta.privacy.contact:'Responsable et contact à configurer avant ouverture publique.';
+  el('email-settings').hidden=!user;el('push-settings').hidden=!user;
+  el('email-status').textContent=user?.emailVerified?'Adresse vérifiée : '+user.email:'Ajoute et vérifie ton adresse pour récupérer ton compte.';
+  const feedback=msg=>el('feedback').textContent=msg;
+  const perform=async fn=>{try{await fn();}catch(e){feedback(e.message);}};
+  el('link-email').onsubmit=e=>{e.preventDefault();void perform(async()=>{await profile.request('/api/account/email',{email:el('new-email').value,password:el('email-password').value,notice:el('email-notice').checked});el('email-password').value='';feedback('Vérifie ta boîte e-mail.');});};
+  el('forgot').onclick=()=>perform(async()=>{await profile.request('/api/account/forgot',{email:el('handle').value});feedback('Si cette adresse est associée à un compte vérifié, un lien sera envoyé.');});
+  el('push-on').onclick=()=>perform(async()=>{await RacePush.enable();feedback('Notifications activées sur cet appareil.');});
+  el('push-off').onclick=()=>perform(async()=>{await RacePush.disable();feedback('Notifications désactivées sur cet appareil.');});
+  const link=new URLSearchParams(location.hash.slice(1));
+  if(link.has('verify')){await perform(async()=>{await profile.request('/api/account/verify',{token:link.get('verify')});history.replaceState(null,'',location.pathname+location.search);feedback('Adresse vérifiée. Connecte-toi avec ton e-mail.');});}
+  if(link.has('reset')){el('reset-settings').hidden=false;el('access').hidden=true;el('reset-form').onsubmit=e=>{e.preventDefault();void perform(async()=>{await profile.request('/api/account/reset',{token:link.get('reset'),password:el('reset-password').value});history.replaceState(null,'',location.pathname+location.search);el('reset-settings').hidden=true;el('access').hidden=false;feedback('Mot de passe modifié. Reconnecte-toi.');});};}
   let action='login';
   function select(next) {
     action=next;
     const register=next==='register';
     el('login').setAttribute('aria-pressed',String(!register));
     el('register').setAttribute('aria-pressed',String(register));
+    el('handle-label').textContent=register?'Pseudo public':'Adresse e-mail ou ancien pseudo';el('register-email').hidden=!register;el('email').required=register;el('notice-label').hidden=!register;el('notice').required=register;
     el('password').autocomplete=register?'new-password':'current-password';
     el('password').minLength=register?10:1;
     el('password-help').hidden=!register;
@@ -36,14 +50,14 @@ await (async()=>{
   el('auth').onsubmit=async event=>{
     event.preventDefault();el('submit').disabled=true;
     try {
-      await profile.request('/api/account/'+action,{name:el('handle').value,password:el('password').value});
+      await profile.request('/api/account/'+action,{name:el('handle').value,password:el('password').value,email:action==='register'?el('email').value:undefined,notice:el('notice').checked});
       (window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href));
     } catch(error) {el('feedback').textContent=error.message;}
     finally {el('submit').disabled=false;}
   };
   el('guest').onclick=async()=>{
     el('guest').disabled=true;
-    try { if (user) await profile.request('/api/account/logout',{});(window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href)); }
+    try { if (user){await RacePush.disable().catch(()=>{});await profile.request('/api/account/logout',{});}(window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href)); }
     catch(error){el('feedback').textContent=error.message;el('guest').disabled=false;}
   };
 })();

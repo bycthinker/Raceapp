@@ -1,0 +1,5 @@
+globalThis.RacePush={
+ async registration(){if(!('serviceWorker'in navigator)||!('PushManager'in window))throw Error('Notifications non compatibles. Sur iPhone, ajoute Raceapp à l’écran d’accueil.');return navigator.serviceWorker.register('/sw.js');},
+ async enable(){const config=await RaceProfile.request('/api/push');if(!config.enabled)throw Error('Notifications serveur non configurées.');const reg=await this.registration();if(await Notification.requestPermission()!=='granted')throw Error('Autorisation refusée.');const key=Uint8Array.from(atob(config.key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(config.key.length/4)*4,'=')),x=>x.charCodeAt(0));const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});await RaceProfile.request('/api/push',sub.toJSON());},
+ async disable(){if(!('serviceWorker'in navigator))return;const reg=await navigator.serviceWorker.getRegistration();const sub=await reg?.pushManager.getSubscription();if(sub){await RaceProfile.request('/api/push',{endpoint:sub.endpoint,remove:true});await sub.unsubscribe();}}
+};

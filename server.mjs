@@ -1,3 +1,4 @@
+import {setupPush} from './push.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { openDatabase } from './database.mjs';
@@ -11,6 +12,7 @@ const db=await openDatabase();
 await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
 await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY REFERENCES rooms(code) ON DELETE CASCADE, seen BIGINT NOT NULL)');
 const profiles=await accounts(db);
+const push=await setupPush(db);
 await db.exec('CREATE TABLE IF NOT EXISTS async_members(owner TEXT NOT NULL REFERENCES accounts(id),code TEXT NOT NULL REFERENCES rooms(code),active INTEGER NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(owner,code))');
 await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_code ON async_members(code)');
 await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_owner ON async_members(owner,active,updated)');
@@ -55,8 +57,9 @@ const store={
   get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
   official:id=>circuits.get(id),
   update:room=>db.transaction(async tx=>{
+    const prior=JSON.parse((await tx.get('SELECT data FROM rooms WHERE code=$1',room.code))?.data??'null');
     const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
-    if(changed)await updateMembership(tx,room);
+    if(changed){await updateMembership(tx,room);await push.enqueue(tx,room,prior);}
     if(changed&&room.state!=='lobby')await tx.run('DELETE FROM public_lobbies WHERE code=$1',room.code);
     if(changed&&room.raceId&&room.started){
       const name=room.design?.name||courseFor(room).name||'Hightland';
@@ -77,6 +80,10 @@ const files = new Map([
   ['/music.js',['music.js','text/javascript']],
   ['/palette.js',['palette.js','text/javascript']],
   ['/reward.js',['reward.js','text/javascript']],
+  ['/sw.js',['sw.js','text/javascript']],
+  ['/push-client.js',['push-client.js','text/javascript']],
+  ['/manifest.webmanifest',['manifest.webmanifest','application/manifest+json']],
+  ['/app-icon.svg',['app-icon.svg','image/svg+xml']],
   ['/router.js',['router.js','text/javascript']],
   ['/screen-scope.js',['screen-scope.js','text/javascript']],
   ['/screen-local.mjs',['screen-local.mjs','text/javascript']],
@@ -139,7 +146,8 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if (url.pathname==='/api/circuits' && request.method==='GET') {
+      if(url.pathname==='/api/push')response=await push.route(request,user);
+      else if (url.pathname==='/api/circuits' && request.method==='GET') {
         response=Response.json({circuits:await circuits.list()},{headers:{'Cache-Control':'no-store'}});
       } else if (url.pathname.startsWith('/api/account') || url.pathname==='/api/history') {
         const secure=incoming.socket.encrypted || process.env.NODE_ENV==='production' || process.env.RENDER==='true';
