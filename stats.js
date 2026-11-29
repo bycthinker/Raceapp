@@ -109,7 +109,7 @@ const RaceHistory=(()=>{
   }
   document.addEventListener('DOMContentLoaded',async()=>{await RaceProfile.ready;if(document.querySelector('#stats-body'))await display();else await sync();});
   window.addEventListener('online',()=>{void sync();void syncSeats();});
-  setInterval(()=>{if(secondaryPending.size)void syncSeats();},5000);
+  setInterval(()=>{if(secondaryPending.size)void syncSeats();if(RaceProfile.user&&keys().some(k=>k.startsWith(prefix(RaceProfile.user.id))))void sync();},2500);
   return {record,sync,display};
 })();
 function recordRace(room,mode,indexes){RaceHistory.record(room,mode,indexes);}

@@ -67,7 +67,7 @@ function setRoom(next) {
     render();notice('Le salon a été fermé. Tu peux rejoindre un autre salon.');return;
   }
   if (room?.code === next.code && room.revision > next.revision) return;
-  const justFinished = room?.state === 'racing' && next.state === 'finished';
+  const justFinished = next.state === 'finished' && (room?.state !== 'finished' || room?.raceId !== next.raceId);
   if (next.state !== 'finished') {stopReplay(); announcedRace = null;}
   if (room?.revision !== next.revision) selected = null;
   if (room?.state !== next.state || room?.turn !== next.turn || room?.round !== next.round) camera = null;
@@ -626,25 +626,28 @@ function playFinishedReplay() {
   const valid = () => finishSequence === seq && room?.state === 'finished' && (room.raceId ?? room.code) === (race.raceId ?? race.code);
   seq.timer = setTimeout(() => {
     if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
-    content.innerHTML = '<svg viewBox="0 0 160 110" aria-hidden="true"><path d="M45 12H115V40Q115 75 80 75Q45 75 45 40Z" fill="#f5bf63"/><path d="M45 22H25V35Q25 58 49 58M115 22H135V35Q135 58 111 58" fill="none" stroke="#f5bf63" stroke-width="7"/><path d="M80 73V96M57 99H103" stroke="#f5bf63" stroke-width="9" stroke-linecap="round"/></svg><h2></h2><p></p>';
-    const winners = race.winners ?? [];
-    const perspective = race.you;
+    const winners=race.winners||[];
+    const perspective=race.you;
     const tied=winners.length>1;
     const outcome=!winners.length?'draw':perspective===null?(tied?'draw':'win'):!winners.includes(perspective)?'loss':tied?'draw':'win';
     globalThis.RaceAudio?.result(outcome);
-    if(outcome==='win')finishCelebration(overlay,reduced);
     overlay.dataset.outcome=outcome;
-    content.querySelector('h2').textContent = outcome==='loss' ? 'DÉFAITE' : tied ? 'ÉGALITÉ' : winners.length ? 'VICTOIRE !' : 'COURSE TERMINÉE';
-    const names = content.querySelector('p');
-    names.textContent = winners.map(i=>race.players[i]?.name).filter(Boolean).join(' et ');
-    if(winners.length===1) names.style.color = pilotColor(winners[0]);
-    seq.timer = setTimeout(() => {
-      if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
+    RaceReward.recap(content,race,standings(race),perspective);
+    if(outcome==='win')finishCelebration(overlay,reduced);
+    seq.timer=setTimeout(()=>{
+      if(!valid())return;
       const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
-      const hasAccount=Boolean(race.players[race.you]?.member);
-      if(!hasAccount){finish();return;}
-      RaceReward.show(content,race,true,valid).then(()=>{if(valid())seq.timer=setTimeout(finish,2600);},finish);
-    }, 1500);
+      const next=document.createElement('button');next.type='button';next.className='finish-continue';next.textContent='Continuer vers le replay';next.onclick=finish;
+      RaceReward.show(content,race,true,valid,{}).then(shown=>{
+        if(!valid())return;
+        if(!shown){finish();return;}
+        content.append(next);seq.timer=setTimeout(finish,4200);
+      }).catch(error=>{
+        if(!valid())return;
+        console.error('Récompense:',error);
+        const msg=document.createElement('p');msg.textContent='XP en attente de synchronisation.';content.append(msg,next);seq.timer=setTimeout(finish,4200);
+      });
+    },1800);
   }, 1500);
 }
 

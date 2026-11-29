@@ -1,36 +1,73 @@
 globalThis.RaceReward={
- async show(container,race,online,valid){
-   const pilots=online?(race.players[race.you]?.member?[{name:race.players[race.you].name}]:[]):(race.participants||[]).filter(p=>p.account?.user).map(p=>({name:p.name,seat:p.account.seat}));
-   if(!pilots.length)return false;
-   container.replaceChildren();const heading=document.createElement('h2');heading.textContent='EXPÉRIENCE GAGNÉE';container.append(heading);
-   const blocks=pilots.map(p=>{const el=document.createElement('div');el.className='reward-row';el.textContent=p.name+' · Synchronisation…';container.append(el);return el;});
+ recap(container,race,ordered,perspective){
+   const winners=race.winners||[], tied=winners.length>1;
+   const ranking=[...ordered].sort((a,b)=>Number(winners.includes(b.index))-Number(winners.includes(a.index))||Number(Boolean(a.player.forfeit))-Number(Boolean(b.player.forfeit))||a.rank-b.rank);
+   const colors=['#f5bf63','#cbd5e1','#d69a65','#8ca9df'];
+   let previous=null,rank=1;
+   const positions=ranking.map((p,i)=>{
+     if(i&&!(winners.includes(p.index)&&winners.includes(previous.index))&&!(p.rank===previous.rank&&!winners.includes(p.index)&&!winners.includes(previous.index)&&!p.player.forfeit&&!previous.player.forfeit))rank=i+1;
+     previous=p;return {...p,rank};
+   });
+   const own=positions.find(p=>p.index===perspective);
+   const winner=perspective===null?winners.length===1:!tied&&winners.includes(perspective);
+   container.replaceChildren();
+   if(winner){
+     const trophy=document.createElement('div');trophy.innerHTML='<svg viewBox="0 0 160 110" aria-hidden="true"><path d="M45 12H115V40Q115 75 80 75Q45 75 45 40Z" fill="#f5bf63"/><path d="M45 22H25V35Q25 58 49 58M115 22H135V35Q135 58 111 58" fill="none" stroke="#f5bf63" stroke-width="7"/><path d="M80 73V96M57 99H103" stroke="#f5bf63" stroke-width="9" stroke-linecap="round"/></svg>';container.append(trophy);
+   }else if(own&&!own.player.forfeit){
+     const badge=document.createElement('div');badge.className='finish-rank';badge.style.color=colors[own.rank-1]||colors[3];badge.textContent=own.rank===1?'1er':own.rank+'e';container.append(badge);
+   }
+   const h=document.createElement('h2');h.textContent=own?.player.forfeit?'FORFAIT':winner?'VICTOIRE !':own&&winners.includes(own.index)&&tied?'ÉGALITÉ':own?'COURSE TERMINÉE':tied?'ÉGALITÉ':'CLASSEMENT FINAL';container.append(h);
+   const list=document.createElement('div');list.className='finish-ranking';
+   for(const p of positions){
+     const row=document.createElement('div');row.className='finish-ranking-row';if(p.index===perspective)row.classList.add('own');
+     const badge=document.createElement('strong');badge.style.color=colors[p.rank-1]||colors[3];badge.textContent=p.player.forfeit?'—':p.rank===1?'1er':p.rank+'e';
+     const name=document.createElement('span');name.textContent=p.player.name+(p.index===perspective?' · Toi':'');
+     const result=document.createElement('small');result.textContent=p.player.forfeit?'Forfait':winners.includes(p.index)?tied?'Égalité':'Vainqueur':'';
+     row.append(badge,name,result);list.append(row);
+   }
+   container.append(list);
+ },
+ async show(container,race,online,valid,{tutorial=false}={}){
+   if(tutorial)return false;
+   const pilots=online?(race.players[race.you]?.member?[{name:race.players[race.you].name}]:[]):(race.participants||[]).filter(p=>p.account?.user).map(p=>({name:p.name,seat:p.account.seat,owner:p.account.user.id}));
+   const section=document.createElement('section');section.className='finish-xp';container.append(section);
+   const heading=document.createElement('h3');heading.textContent='EXPÉRIENCE GAGNÉE';section.append(heading);
+   if(!pilots.length){const msg=document.createElement('p');msg.textContent='Mode invité · Connecte-toi pour gagner des XP.';section.append(msg);return true;}
+   const blocks=pilots.map(p=>{const el=document.createElement('div');el.className='reward-row';el.textContent=p.name+' · Synchronisation…';section.append(el);return el;});
    const start=Date.now();
    await Promise.all(pilots.map(async(p,i)=>{
      let reward;
-     while(valid()&&Date.now()-start<5500){
-       try{const response=await fetch('/api/account/reward?race='+encodeURIComponent((online?'direct-':'local-')+race.raceId),{cache:'no-store',credentials:'same-origin',headers:p.seat?{'X-Race-Seat':p.seat}:{},signal:AbortSignal.timeout(1800)});if(response.ok)reward=(await response.json()).reward;if(reward)break;}catch{}
-       await new Promise(r=>setTimeout(r,350));
+     while(valid()&&Date.now()-start<10000){
+       try{
+         if(!online)void RaceHistory.sync();
+         const data=await RaceProfile.request('/api/account/reward?race='+encodeURIComponent((online?'direct-':'local-')+race.raceId),undefined,{headers:p.seat?{'X-Race-Seat':p.seat}:{},signal:AbortSignal.timeout(2500)});
+         reward=data.reward;if(reward)break;
+       }catch{}
+       await new Promise(r=>setTimeout(r,500));
      }
      if(!valid())return;
      const el=blocks[i];el.replaceChildren();
      const title=document.createElement('strong');title.textContent=p.name+(reward?' · +'+reward.earned+' XP':' · XP en attente de synchronisation');el.append(title);
      if(!reward)return;
      const {before,after}=reward;
-     const label=document.createElement('small');label.textContent=(after.level>before.level?'NIVEAU '+before.level+' → '+after.level+' !':'Niveau '+after.level)+' · '+after.title;
+     const label=document.createElement('small');label.textContent='Niveau '+before.level+' · '+before.title;
      const bar=document.createElement('div');bar.className='reward-track';const fill=document.createElement('div');fill.className='reward-fill';bar.append(fill);
      const amount=document.createElement('small');amount.textContent=before.xp+' XP';el.append(label,bar,amount);
      const fraction=p=>p.next?Math.max(0,Math.min(1,(p.xp-p.floor)/(p.next-p.floor))):1;
      fill.style.width=(fraction(before)*100)+'%';
-     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1000,t0=performance.now();
+     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1800,t0=performance.now();
+     const thresholds=[[1,0,'Rookie'],[5,1000,'Amateur'],[10,3500,'Challenger'],[20,10000,'Pro Driver'],[35,25000,'Elite'],[50,50000,'Master'],[75,100000,'Champion'],[100,200000,'Legend']];
+     function at(xp){for(let j=0;j<thresholds.length-1;j++){const [a,x,title]=thresholds[j],[b,y]=thresholds[j+1];if(xp>=y)continue;const level=a+Math.floor((xp-x)*(b-a)/(y-x));return {xp,level,title,floor:Math.ceil(x+(level-a)*(y-x)/(b-a)),next:Math.ceil(x+(level+1-a)*(y-x)/(b-a))};}return {xp,level:100,title:'Legend',floor:200000,next:null};}
      function animate(now){
        if(!valid())return;
-       const t=duration?Math.min(1,(now-t0)/duration):1;
-       amount.textContent=Math.round(before.xp+(after.xp-before.xp)*t).toLocaleString('fr-BE')+' / '+(after.next?.toLocaleString('fr-BE')??'MAX')+' XP';
-       if(before.level===after.level)fill.style.width=(100*(fraction(before)+(fraction(after)-fraction(before))*t))+'%';
-       else fill.style.width=(100*(t<.5?fraction(before)+(1-fraction(before))*t*2:fraction(after)*(t-.5)*2))+'%';
+       const t=duration?Math.min(1,(now-t0)/duration):1, value=at(Math.round(before.xp+(after.xp-before.xp)*t));
+       amount.textContent=value.xp.toLocaleString('fr-BE')+' / '+(value.next?.toLocaleString('fr-BE')??'MAX')+' XP';
+       label.textContent=(value.level>before.level?'NIVEAU SUPÉRIEUR ! · ':'')+'Niveau '+value.level+' · '+value.title;
+       fill.style.width=(fraction(value)*100)+'%';
        if(t<1)requestAnimationFrame(animate);
      }
      requestAnimationFrame(animate);
+     if(!p.seat&&RaceProfile.user)RaceProfile.progress=after;
    }));
    return true;
  }
