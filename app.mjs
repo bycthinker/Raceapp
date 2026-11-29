@@ -613,7 +613,8 @@ function playFinishedReplay() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const overlay = document.createElement('div');
   overlay.className = 'finish-overlay';
-  overlay.setAttribute('role','status');
+  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Résultats de la course');
+  overlay.addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();overlay.querySelector('.finish-continue:not(:disabled)')?.focus();}});
   const content = document.createElement('div');
   content.className = 'finish-content';
   overlay.append(content);
@@ -637,15 +638,14 @@ function playFinishedReplay() {
     seq.timer=setTimeout(()=>{
       if(!valid())return;
       const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
-      const next=document.createElement('button');next.type='button';next.className='finish-continue';next.textContent='Continuer vers le replay';next.onclick=finish;
+      const next=document.createElement('button');next.type='button';next.className='finish-continue';next.textContent=replayAvailable()?'Continuer vers le replay':'Fermer le résumé';next.onclick=finish;next.disabled=true;content.append(next);
       RaceReward.show(content,race,true,valid,{}).then(shown=>{
         if(!valid())return;
-        if(!shown){finish();return;}
-        content.append(next);seq.timer=setTimeout(finish,4200);
+        content.append(next);next.disabled=false;next.focus({preventScroll:true});
       }).catch(error=>{
         if(!valid())return;
         console.error('Récompense:',error);
-        const msg=document.createElement('p');msg.textContent='XP en attente de synchronisation.';content.append(msg,next);seq.timer=setTimeout(finish,4200);
+        const msg=document.createElement('p');msg.textContent='XP en attente de synchronisation.';content.append(msg,next);next.disabled=false;next.focus({preventScroll:true});
       });
     },1800);
   }, 1500);
@@ -710,7 +710,7 @@ function makeReplayPath(trail) {
 }
 
 function startReplay() {
-  if (!replayAvailable() || replayRun) return;
+  if (!replayAvailable() || replayRun || finishSequence) return;
   cancelFinishSequence();
   const scene = byId('replay-board');
   const {width,height,finish} = courseFor(room);

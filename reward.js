@@ -51,22 +51,27 @@ globalThis.RaceReward={
      if(!reward)return;
      const {before,after}=reward;
      const label=document.createElement('small');label.textContent='Niveau '+before.level+' · '+before.title;
-     const bar=document.createElement('div');bar.className='reward-track';const fill=document.createElement('div');fill.className='reward-fill';bar.append(fill);
+     const bar=document.createElement('div');bar.className='reward-track reward-track-split';const old=document.createElement('div');old.className='reward-old';const fill=document.createElement('div');fill.className='reward-gain';bar.append(old,fill);
      const amount=document.createElement('small');amount.textContent=before.xp+' XP';el.append(label,bar,amount);
      const fraction=p=>p.next?Math.max(0,Math.min(1,(p.xp-p.floor)/(p.next-p.floor))):1;
-     fill.style.width=(fraction(before)*100)+'%';
-     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:1800,t0=performance.now();
+     old.style.width=(fraction(before)*100)+'%';fill.style.left=(fraction(before)*100)+'%';fill.style.width='0%';
+     const legend=document.createElement('small');legend.className='reward-legend';legend.innerHTML='<span class="reward-key-old">XP acquis</span><span class="reward-key-new">XP de cette course</span>';el.append(legend);
+     const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:2400,t0=performance.now()+400;
      const thresholds=[[1,0,'Rookie'],[5,1000,'Amateur'],[10,3500,'Challenger'],[20,10000,'Pro Driver'],[35,25000,'Elite'],[50,50000,'Master'],[75,100000,'Champion'],[100,200000,'Legend']];
      function at(xp){for(let j=0;j<thresholds.length-1;j++){const [a,x,title]=thresholds[j],[b,y]=thresholds[j+1];if(xp>=y)continue;const level=a+Math.floor((xp-x)*(b-a)/(y-x));return {xp,level,title,floor:Math.ceil(x+(level-a)*(y-x)/(b-a)),next:Math.ceil(x+(level+1-a)*(y-x)/(b-a))};}return {xp,level:100,title:'Legend',floor:200000,next:null};}
+     await new Promise(resolve=>{
      function animate(now){
-       if(!valid())return;
-       const t=duration?Math.min(1,(now-t0)/duration):1, value=at(Math.round(before.xp+(after.xp-before.xp)*t));
+       if(!valid()){resolve();return;}
+       const t=duration?Math.max(0,Math.min(1,(now-t0)/duration)):1, value=at(Math.round(before.xp+(after.xp-before.xp)*t));
        amount.textContent=value.xp.toLocaleString('fr-BE')+' / '+(value.next?.toLocaleString('fr-BE')??'MAX')+' XP';
        label.textContent=(value.level>before.level?'NIVEAU SUPÉRIEUR ! · ':'')+'Niveau '+value.level+' · '+value.title;
-       fill.style.width=(fraction(value)*100)+'%';
-       if(t<1)requestAnimationFrame(animate);
+       const base=value.level===before.level?fraction(before):0;
+       const total=fraction(value);
+       old.style.width=(base*100)+'%';fill.style.left=(base*100)+'%';fill.style.width=(Math.max(0,total-base)*100)+'%';
+       if(t<1)requestAnimationFrame(animate);else resolve();
      }
      requestAnimationFrame(animate);
+     });
      if(!p.seat&&RaceProfile.user)RaceProfile.progress=after;
    }));
    return true;

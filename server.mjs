@@ -139,7 +139,7 @@ createServer(async (incoming,outgoing) => {
         // Screen templates are parsed by the single-document router; scripts are mounted separately.
         response=new Response(content,{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
       }else{
-        response=new Response(await readFile(new URL('./'+name,import.meta.url)),{headers:{'Content-Type':type}});
+        response=new Response(await readFile(new URL('./'+name,import.meta.url)),{headers:{'Content-Type':type,'Cache-Control':'no-cache'}});
       }
     } else {
       response = new Response('Page introuvable.',{status:404});

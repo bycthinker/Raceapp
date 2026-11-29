@@ -186,6 +186,8 @@ globalThis.RacePad = (() => {
   }
 
   function dispatch(action) {
+    const summary=document.querySelector('.finish-overlay');
+    if(summary){const next=summary.querySelector('.finish-continue:not(:disabled)');if(action.type==='accept'&&next)next.click();return;}
     root.classList.add('pad-active');
     const room=race?.room();
     const racing=room?.state==='racing';
