@@ -8,7 +8,7 @@ export async function setupInvitations(db){
  const enabled=()=>Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT);
  const limits=new Map();
  function limited(id){const now=Date.now();if(limits.size>1000)for(const [k,v] of limits)if(v.until<now)limits.delete(k);let v=limits.get(id);if(!v||v.until<now){v={n:0,until:now+60000};limits.set(id,v);}return ++v.n>25;}
- function validRoom(r,sender,recipient){return r&&r.state==='lobby'&&r.players.length<(r.series?.format===3?2:4)&&r.players.some(p=>p.accountId===sender)&&!r.players.some(p=>p.accountId===recipient);}
+ function validRoom(r,sender,recipient){return r&&!r.ranked&&r.state==='lobby'&&r.players.length<(r.series?.format===3?2:4)&&r.players.some(p=>p.accountId===sender)&&!r.players.some(p=>p.accountId===recipient);}
  async function list(owner){
   const rows=await db.all("SELECT i.id,i.state,i.expires,i.sender,i.recipient,a.name,r.data FROM game_invites i JOIN accounts a ON a.id=i.sender JOIN rooms r ON r.code=i.code WHERE i.recipient=$1 AND i.expires>$2 AND i.state<>'declined' ORDER BY i.created DESC LIMIT 100",owner,Date.now());
   return rows.flatMap(i=>{const room=JSON.parse(i.data);return validRoom(room,i.sender,i.recipient)?[{id:i.id,from:i.name,state:i.state,expires:Number(i.expires),deferred:Boolean(room.deferred),circuit:room.design?.name||courseFor(room).name||'Raceapp',lapGoal:room.lapGoal}]:[];});

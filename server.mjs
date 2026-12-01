@@ -1,3 +1,4 @@
+import {setupRanking} from './ranking.mjs';
 import {setupAchievements,addEvent,evaluateAchievements} from './achievements.mjs';
 import {setupPresence} from './presence.mjs';
 import {capacity,settleSeries} from './series.mjs';
@@ -18,6 +19,7 @@ const db=await openDatabase();
 await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
 await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY REFERENCES rooms(code) ON DELETE CASCADE, seen BIGINT NOT NULL)');
 const profiles=await accounts(db);
+const ranking=await setupRanking(db);
 const garage=await setupGarage(db);
 const friends=await setupFriends(db);
 const achievements=await setupAchievements(db);
@@ -60,7 +62,7 @@ const store={
     return rows.flatMap(row=>{
       const r=JSON.parse(row.data);
       if(!r.public||Boolean(r.deferred)!==deferred||r.state!=='lobby'||r.players.length>=capacity(r))return [];
-      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:capacity(r),bestOf:r.series?.format??1,turnHours:r.turnHours}];
+      return [{code:r.code,ranked:r.ranked===true,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:capacity(r),bestOf:r.series?.format??1,turnHours:r.turnHours}];
     });
   },
   async listMine(owner){return (await db.all('SELECT r.data FROM async_members m JOIN rooms r ON r.code=m.code WHERE m.owner=$1 ORDER BY m.active DESC,m.updated DESC LIMIT 100',owner)).map(r=>JSON.parse(r.data));},
@@ -73,7 +75,10 @@ const store={
     settleSeries(room);
     const prior=JSON.parse((await tx.get('SELECT data FROM rooms WHERE code=$1',room.code))?.data??'null');
     const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
-    if(changed){await updateMembership(tx,room);await push.enqueue(tx,room,prior);}
+    if(changed){
+      if(room.ranked){await ranking.transition(tx,room,prior);await tx.run('UPDATE rooms SET data=$1 WHERE code=$2 AND revision=$3',JSON.stringify(room),room.code,room.revision);}
+      await updateMembership(tx,room);await push.enqueue(tx,room,prior);
+    }
     if(changed&&room.state!=='lobby')await tx.run('DELETE FROM public_lobbies WHERE code=$1',room.code);
     if(changed&&room.raceId&&room.started){
       const name=room.design?.name||courseFor(room).name||'Hightland';
@@ -94,6 +99,8 @@ const store={
   })
 };
 const files = new Map([
+  ['/ranking.html',['ranking.html','text/html; charset=utf-8']],
+  ['/screen-ranking.mjs',['screen-ranking.mjs','text/javascript']],
   ['/achievements.html',['achievements.html','text/html; charset=utf-8']],
   ['/screen-achievements.mjs',['screen-achievements.mjs','text/javascript']],
   ['/screen-home.mjs',['screen-home.mjs','text/javascript']],
@@ -177,7 +184,8 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/achievements')response=await achievements.route(request,user);
+      if(url.pathname==='/api/ranking')response=await ranking.route(request,user);
+      else if(url.pathname==='/api/achievements')response=await achievements.route(request,user);
       else if(url.pathname==='/api/presence')response=await presence.route(request,user);
       else if(url.pathname==='/api/garage')response=await garage.route(request,user);
       else if(url.pathname==='/api/invitations')response=await invitations.route(request,user);

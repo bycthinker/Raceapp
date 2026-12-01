@@ -136,3 +136,6 @@ Solo/IA/direct/différé: résumé visuel du véhicule, préférences du compte 
 
 ## 0.9.14.1 — équilibrage IA
 Inversion des modes de calcul Normal et Difficile, sans changer les intitulés, les XP, Facile ou Expert.
+
+## 0.9.15 — Elo
+Classement commun direct/différé, 1 000 Elo initial, K=32, duel classé public avec comptes et circuit officiel uniquement, trois matchs maximum par paire sur 24 h (réservation à la création effective du match). Classement et historique persistants, écritures transactionnelles et idempotentes, seul le serveur enregistre les résultats. Un BO3 vaut un seul match classé, pas un Elo par manche. Les forfaits et abandons de série sont pris en compte; trois tours manqués consécutifs entraînent un forfait dans un duel classé direct. Les XP sont inchangés. Les parties amicales et anciennes parties ne modifient pas l'Elo. Invitations d'amis réservées aux amicales. Le filtre des salons et le classement sont accessibles depuis le menu. Pas de matchmaking automatique, pas de classement par équipe. Les échéances sont traitées lors des requêtes, et les attentes entre manches nécessitent un accord ou un abandon explicite.

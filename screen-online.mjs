@@ -38,6 +38,23 @@ function setupPilotUI(){
 setupPilotUI();
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
+const rankedPicker=byId('ranked-mode'),rankedFilter=byId('ranked-filter'),rankedConsent=byId('ranked-consent');
+let previousPublic=byId('public-room').checked;
+function updateRankedSettings(){
+ const ranked=rankedPicker.value==='ranked';
+ byId('ranked-help').hidden=!ranked;
+ if(ranked&&!byId('public-room').disabled)previousPublic=byId('public-room').checked;
+ byId('public-room').disabled=ranked;
+ byId('public-room').checked=ranked||previousPublic;
+ for(const opt of trackPicker.options){const allowed=opt.value==='r10'||opt.value.startsWith('officiel-');opt.disabled=ranked&&!allowed;}
+ if(ranked&&trackPicker.selectedOptions[0]?.disabled)trackPicker.value='r10';
+}
+if(params.get('ranked')==='1'&&member){rankedPicker.value='ranked';rankedFilter.value='ranked';}
+rankedPicker.onchange=()=>{updateRankedSettings();render();};
+byId('public-room').onchange=()=>{previousPublic=byId('public-room').checked;};
+rankedFilter.onchange=()=>void listRooms();
+byId('ranked-consent-label').hidden=!member;
+updateRankedSettings();
 roomInput.value = inviteCode.toUpperCase();
 byId('name').value = member?.name || localStorage.getItem('cq-name') || '';
 byId('name').readOnly=Boolean(member);
@@ -175,18 +192,18 @@ async function listRooms(){
     const data=await request(deferred?'?mode=async':'',undefined,null);
     if(room||signal.aborted)return;
     const existing=new Map([...list.children].map(node=>[node.dataset.code,node]));
-    for(const r of data.rooms){
+    for(const r of data.rooms.filter(r=>(member||!r.ranked)&&(rankedFilter.value==='all'||(rankedFilter.value==='ranked')===Boolean(r.ranked)))){
       let row=existing.get(r.code);
       if(!row){
         row=document.createElement('div');row.className='public-room-row';row.dataset.code=r.code;
         const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),join=document.createElement('button');
         info.append(title,meta);join.type='button';join.textContent='Rejoindre';row.append(info,join);
-        join.onclick=()=>{roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
+        join.onclick=()=>{if(r.ranked&&!confirm('Rejoindre ce duel classé ? Ton Elo peut augmenter ou diminuer.'))return;rankedConsent.checked=Boolean(r.ranked);roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
         list.append(row);
       }
       existing.delete(r.code);
       row.querySelector('strong').textContent=r.circuit+' · '+r.host;
-      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+(r.bestOf===3?'Meilleur des 3 · ':'')+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
+      row.querySelector('small').textContent=(r.ranked?'Classée · ':'Amicale · ')+r.players+'/'+r.capacity+' pilotes · '+(r.bestOf===3?'Meilleur des 3 · ':'')+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
       row.querySelector('button').disabled=pending;
     }
     for(const node of existing.values())node.remove();
@@ -207,7 +224,7 @@ async function listMine(){
    for(const r of sorted){
      const row=document.createElement('div');row.className='public-room-row'+(r.yourTurn?' async-your-turn':'');
      const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),open=document.createElement('button');
-     title.textContent=r.circuit+' · '+r.code;
+     title.textContent=r.circuit+' · '+(r.ranked?'Classée · ':'Amicale · ')+r.code;
      const state=r.forfeit?'Forfait':r.state==='finished'?'Terminée':r.state==='lobby'?'En attente de joueurs':r.yourTurn?'À TON TOUR':'Au tour de '+r.activeName;
      meta.textContent=state+' · '+r.players+' pilotes · '+(r.state==='racing'?'Manche '+r.round+' · '+new Date(r.deadline).toLocaleString('fr-BE') :r.turnHours+' h/coup');
      open.type='button';open.textContent=r.yourTurn?'Jouer mon coup':'Ouvrir';
@@ -693,6 +710,7 @@ function playFinishedReplay() {
     globalThis.RaceAudio?.result(outcome);
     overlay.dataset.outcome=outcome;
     RaceReward.recap(content,race,standings(race),perspective);
+    if(race.ranked){const line=document.createElement('p');line.className='elo-finish';const change=race.ratingResult?.changes[race.you];if(change){line.textContent='ELO · '+change.before+' → '+change.after+' ('+(change.delta>0?'+':'')+change.delta+')';line.classList.add(change.delta>0?'elo-positive':change.delta<0?'elo-negative':'elo-neutral');}else line.textContent=race.series&&!race.series.complete?'Match classé · Elo attribué à la fin de la série':'Match classé · Résultat Elo indisponible';content.append(line);}
     if(race.series){const score=document.createElement('p');score.className='series-score';score.textContent=(race.series.complete?'Série terminée':'Meilleur des 3')+' · '+race.players.map((p,i)=>p.name+' '+race.series.score[i]).join(' — ');content.append(score);}
     if(outcome==='win')finishCelebration(overlay,reduced);
     seq.timer=setTimeout(()=>{
@@ -875,10 +893,11 @@ function render() {
   draw(active,choices);
   updateReplayControls();
   updateClock();
-  if (!room){byId('series-score').hidden=true;return;}
+  if (!room){byId('series-score').hidden=true;byId('ranked-room-status').hidden=true;return;}
   byId('display-code').textContent = room.code;
+  const ratedStatus=byId('ranked-room-status');ratedStatus.hidden=false;ratedStatus.textContent=room.ranked?'◆ Duel classé · Elo': 'Partie amicale · sans Elo';if(room.ranked&&room.ratingResult){const delta=room.ratingResult.changes[room.you]?.delta??0;ratedStatus.textContent+=' · '+(delta>0?'+':'')+delta+' Elo';}
   const inv=byId('invite-friends');
-  inv.hidden=!(member&&room.state==='lobby'&&room.players.length<(room.series?2:4));
+  inv.hidden=!(member&&!room.ranked&&room.state==='lobby'&&room.players.length<(room.series?2:4));
   if(!inv.hidden)void loadInviteFriends();
   renderRematch();
   const score=byId('series-score');score.hidden=!room.series;if(room.series){const series=room.series;score.textContent=(series.complete?(series.winner===null?'Série nulle':room.players[series.winner]?.name+' remporte la série'):'Course '+Math.min(3,series.played+(room.state==='finished'?0:1))+'/3')+' · '+room.players.map((p,i)=>p.name+' '+series.score[i]).join(' — ');}
@@ -939,7 +958,7 @@ function render() {
     primaryAction = action;
   };
   if (room.state === 'lobby') {
-    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.series?2:4);
+    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.ranked||room.series?2:4);
     hint.textContent = room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
     if (room.you === room.host) showButton('Lancer la course','start',room.players.length < 2);
   } else if (room.state === 'finished') {
@@ -982,7 +1001,7 @@ entry.addEventListener('submit',event => {
     if(member&&firstColor()){pilotPrefs=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});byId('pilot-color-setting').hidden=true;}
     else if(!member&&firstColor()){RaceGarage.saveGuestColor(colorPicker.value);byId('pilot-color-setting').hidden=true;}
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value)},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value),ranked:rankedPicker.value==='ranked',rankedConsent:rankedConsent.checked},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });

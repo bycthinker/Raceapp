@@ -69,7 +69,7 @@ export async function api(request, store, user=null) {
       for(let r of await store.listMine(user.id)){
         r=await settle(r,store);if(!r)continue;
         const you=r.players.findIndex(p=>p.accountId===user.id);if(you<0||r.state==='closed')continue;
-        rooms.push({code:r.code,circuit:r.design?.name||courseFor(r).name,state:r.state,players:r.players.length,round:r.round,lapGoal:r.lapGoal,turnHours:r.turnHours,deadline:r.deadline,yourTurn:r.state==='racing'&&r.turn===you&&!r.players[you].forfeit,forfeit:Boolean(r.players[you].forfeit),activeName:r.players[r.turn]?.name});
+        rooms.push({code:r.code,ranked:r.ranked===true,circuit:r.design?.name||courseFor(r).name,state:r.state,players:r.players.length,round:r.round,lapGoal:r.lapGoal,turnHours:r.turnHours,deadline:r.deadline,yourTurn:r.state==='racing'&&r.turn===you&&!r.players[you].forfeit,forfeit:Boolean(r.players[you].forfeit),activeName:r.players[r.turn]?.name});
       }
       return json({rooms});
     }
@@ -80,7 +80,9 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked } = await request.json();
+      const rated=ranked===true;
+      if(rated&&(publicRoom!==true||typeof course!=='string'||!(course==='r10'||course.startsWith('officiel-'))))throw new GameError('Les duels classés exigent un salon public et un circuit officiel.',400);
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
@@ -96,18 +98,19 @@ export async function api(request, store, user=null) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,ranked:rated,...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
     }
     let room = code && await store.get(code);
     if (!room) throw new GameError('Salle introuvable.',404);
-    if(room.deferred&&!user)throw new GameError('Un compte est nécessaire pour jouer en différé.',401);
+    if((room.deferred||room.ranked)&&!user)throw new GameError(room.ranked?'Un compte est nécessaire pour jouer classé.':'Un compte est nécessaire pour jouer en différé.',401);
     if(room.deferred){room=await settle(room,store);if(!room)throw new GameError('Salle introuvable.',404);}
     if (!room.deferred && room.state === 'racing' && Date.now() >= room.deadline) {
       for(let i=0;i<128&&room.state==='racing'&&Date.now()>=room.deadline;i++){
-        advanceTurn(room);room.deadline+=turnMs(room);
+        if(room.ranked){const p=room.players[room.turn];p.missedTurns=(p.missedTurns||0)+1;if(p.missedTurns>=3)forfeitRace(room,room.turn);else advanceTurn(room);}else advanceTurn(room);
+        room.deadline+=turnMs(room);
       }
       room.revision++;
       if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
@@ -127,7 +130,8 @@ export async function api(request, store, user=null) {
       if (memberSeat) return json({room:view(room,memberSeat.token),token:memberSeat.token});
       if (you >= 0) return json({ room:view(room,newToken),token:newToken });
       if (room.state !== 'lobby' || room.players.length >= capacity(room)) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
-      const { name,shape,color,vehicle } = await request.json();
+      const { name,shape,color,vehicle,rankedConsent } = await request.json();
+      if(room.ranked&&rankedConsent!==true)throw new GameError('Ce salon est classé. Coche l’accord Elo avant de rejoindre.',409);
       newToken = crypto.randomUUID();
       room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
     } else {
@@ -147,6 +151,7 @@ export async function api(request, store, user=null) {
         }
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
+        if(room.ranked){if(room.players.length!==2||room.players.some(p=>!p.accountId))throw new GameError('Deux comptes sont nécessaires pour un duel classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
       } else if (action === 'restart'||action==='rematch-decline') {
         settleSeries(room);
         if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
@@ -169,13 +174,14 @@ export async function api(request, store, user=null) {
             uniqueColors(room);
             if(room.series)room.series=newSeries();
             Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,roundStart:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
+            if(room.ranked){room.ratingMatch=room.raceId;room.ratingResult=null;}
           }
         }
       } else {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);
         const driver=room.players[you];
         if (!play(room,body.x,body.y)) throw new GameError('Ce déplacement est interdit.',409);
-        if(room.deferred)driver.missedTurns=0;
+        if(room.deferred||room.ranked)driver.missedTurns=0;
       }
       if(room.state === 'racing' && !keepDeadline) room.deadline=Date.now()+turnMs(room);
     }
