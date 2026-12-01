@@ -80,9 +80,10 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize } = await request.json();
       const rated=ranked===true;
-      if(rated&&(publicRoom!==true||typeof course!=='string'||!(course==='r10'||course.startsWith('officiel-'))))throw new GameError('Les duels classés exigent un salon public et un circuit officiel.',400);
+      const size=deferred!==true&&bestOf===3?2:[2,3,4].includes(rankedSize)?rankedSize:2;
+      if(rated&&(publicRoom!==true||typeof course!=='string'||!(course==='r10'||course.startsWith('officiel-'))))throw new GameError('Les courses classées exigent un salon public et un circuit officiel.',400);
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
@@ -98,7 +99,7 @@ export async function api(request, store, user=null) {
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,ranked:rated,...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,ranked:rated,...(rated?{rankedSize:size}:{}),...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
@@ -151,11 +152,12 @@ export async function api(request, store, user=null) {
         }
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
-        if(room.ranked){if(room.players.length!==2||room.players.some(p=>!p.accountId))throw new GameError('Deux comptes sont nécessaires pour un duel classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
+        if(room.ranked){if(room.players.length!==capacity(room)||room.players.some(p=>!p.accountId))throw new GameError('Attends les '+capacity(room)+' pilotes du salon classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
       } else if (action === 'restart'||action==='rematch-decline') {
         settleSeries(room);
         if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
         const eligible=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
+        if(room.ranked&&!room.series&&eligible.length!==capacity(room))throw new GameError('Crée un nouveau salon classé après un forfait.',409);
         if(eligible.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
         if(room.series&&!room.series.complete){
           if(action==='rematch-decline'){concedeSeries(room,you);}

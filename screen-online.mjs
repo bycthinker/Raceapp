@@ -43,6 +43,7 @@ let previousPublic=byId('public-room').checked;
 function updateRankedSettings(){
  const ranked=rankedPicker.value==='ranked';
  byId('ranked-help').hidden=!ranked;
+ const series=!deferred&&byId('best-of').value==='3';const size=byId('ranked-size');byId('ranked-size-setting').hidden=!ranked||series;size.disabled=series;
  if(ranked&&!byId('public-room').disabled)previousPublic=byId('public-room').checked;
  byId('public-room').disabled=ranked;
  byId('public-room').checked=ranked||previousPublic;
@@ -51,6 +52,7 @@ function updateRankedSettings(){
 }
 if(params.get('ranked')==='1'&&member){rankedPicker.value='ranked';rankedFilter.value='ranked';}
 rankedPicker.onchange=()=>{updateRankedSettings();render();};
+byId('best-of').addEventListener('change',updateRankedSettings);
 byId('public-room').onchange=()=>{previousPublic=byId('public-room').checked;};
 rankedFilter.onchange=()=>void listRooms();
 byId('ranked-consent-label').hidden=!member;
@@ -198,7 +200,7 @@ async function listRooms(){
         row=document.createElement('div');row.className='public-room-row';row.dataset.code=r.code;
         const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),join=document.createElement('button');
         info.append(title,meta);join.type='button';join.textContent='Rejoindre';row.append(info,join);
-        join.onclick=()=>{if(r.ranked&&!confirm('Rejoindre ce duel classé ? Ton Elo peut augmenter ou diminuer.'))return;rankedConsent.checked=Boolean(r.ranked);roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
+        join.onclick=()=>{if(r.ranked&&!confirm('Rejoindre cette course classée ? Ton Elo peut augmenter ou diminuer.'))return;rankedConsent.checked=Boolean(r.ranked);roomInput.value=r.code;entry.requestSubmit(entry.querySelector('[value="join"]'));};
         list.append(row);
       }
       existing.delete(r.code);
@@ -710,7 +712,7 @@ function playFinishedReplay() {
     globalThis.RaceAudio?.result(outcome);
     overlay.dataset.outcome=outcome;
     RaceReward.recap(content,race,standings(race),perspective);
-    if(race.ranked){const line=document.createElement('p');line.className='elo-finish';const change=race.ratingResult?.changes[race.you];if(change){line.textContent='ELO · '+change.before+' → '+change.after+' ('+(change.delta>0?'+':'')+change.delta+')';line.classList.add(change.delta>0?'elo-positive':change.delta<0?'elo-negative':'elo-neutral');}else line.textContent=race.series&&!race.series.complete?'Match classé · Elo attribué à la fin de la série':'Match classé · Résultat Elo indisponible';content.append(line);}
+    if(race.ranked){const line=document.createElement('p');line.className='elo-finish';const change=race.ratingResult?.changes[race.you];if(change){line.textContent=(race.players.length>2&&change.place?'Place '+change.place+'/'+race.players.length+' · ':'')+'ELO · '+change.before+' → '+change.after+' ('+(change.delta>0?'+':'')+change.delta+')';line.classList.add(change.delta>0?'elo-positive':change.delta<0?'elo-negative':'elo-neutral');}else line.textContent=race.series&&!race.series.complete?'Match classé · Elo attribué à la fin de la série':'Match classé · Résultat Elo indisponible';content.append(line);}
     if(race.series){const score=document.createElement('p');score.className='series-score';score.textContent=(race.series.complete?'Série terminée':'Meilleur des 3')+' · '+race.players.map((p,i)=>p.name+' '+race.series.score[i]).join(' — ');content.append(score);}
     if(outcome==='win')finishCelebration(overlay,reduced);
     seq.timer=setTimeout(()=>{
@@ -895,7 +897,7 @@ function render() {
   updateClock();
   if (!room){byId('series-score').hidden=true;byId('ranked-room-status').hidden=true;return;}
   byId('display-code').textContent = room.code;
-  const ratedStatus=byId('ranked-room-status');ratedStatus.hidden=false;ratedStatus.textContent=room.ranked?'◆ Duel classé · Elo': 'Partie amicale · sans Elo';if(room.ranked&&room.ratingResult){const delta=room.ratingResult.changes[room.you]?.delta??0;ratedStatus.textContent+=' · '+(delta>0?'+':'')+delta+' Elo';}
+  const ratedStatus=byId('ranked-room-status');ratedStatus.hidden=false;ratedStatus.textContent=room.ranked?'◆ Course classée · Elo': 'Partie amicale · sans Elo';if(room.ranked&&room.ratingResult){const delta=room.ratingResult.changes[room.you]?.delta??0;ratedStatus.textContent+=' · '+(delta>0?'+':'')+delta+' Elo';}
   const inv=byId('invite-friends');
   inv.hidden=!(member&&!room.ranked&&room.state==='lobby'&&room.players.length<(room.series?2:4));
   if(!inv.hidden)void loadInviteFriends();
@@ -958,9 +960,9 @@ function render() {
     primaryAction = action;
   };
   if (room.state === 'lobby') {
-    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.ranked||room.series?2:4);
+    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.series?2:room.ranked?(room.rankedSize??2):4);
     hint.textContent = room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
-    if (room.you === room.host) showButton('Lancer la course','start',room.players.length < 2);
+    if (room.you === room.host) showButton('Lancer la course','start',room.players.length < (room.ranked?(room.series?2:room.rankedSize??2):2));
   } else if (room.state === 'finished') {
     const names = room.winners.map(index => room.players[index].name).join(' et ');
     status.textContent = room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
@@ -1001,7 +1003,7 @@ entry.addEventListener('submit',event => {
     if(member&&firstColor()){pilotPrefs=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});byId('pilot-color-setting').hidden=true;}
     else if(!member&&firstColor()){RaceGarage.saveGuestColor(colorPicker.value);byId('pilot-color-setting').hidden=true;}
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value),ranked:rankedPicker.value==='ranked',rankedConsent:rankedConsent.checked},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value),ranked:rankedPicker.value==='ranked',rankedSize:Number(byId('ranked-size').value),rankedConsent:rankedConsent.checked},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });
@@ -1025,6 +1027,7 @@ byId('invite-send').onclick=async()=>{
 function renderRematch(){
  const panel=byId('rematch-panel'),yes=byId('rematch-yes'),no=byId('rematch-no'),status=byId('rematch-status');
  panel.hidden=!(room?.state==='finished'&&!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2);
+ if(room?.ranked&&!room.series&&room.players.some(p=>p.forfeit))panel.hidden=true;
  if(panel.hidden)return;
  if(room.series&&!room.series.complete){const series=room.series;status.textContent='Série en cours · '+series.ready.length+'/2 pilotes prêts';yes.textContent='Prêt pour la prochaine course';yes.disabled=pending||series.ready.includes(room.you);no.hidden=false;no.textContent='Abandonner la série';no.disabled=pending;return;}
  no.textContent='Refuser';

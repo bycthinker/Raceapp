@@ -15,7 +15,7 @@ export async function mount(scope){
    for(const p of data.board){const row=node('tr');if(p.name===RaceProfile.user?.name)row.className='elo-own';for(const value of [p.rank,p.name,p.rating,p.played])row.append(node('td',String(value)));body.append(row);}table.append(body);board.append(table);
   }
   if(data.me){el('elo-recent-section').hidden=false;const recent=el('elo-recent');if(!data.recent.length)recent.append(node('p','Aucun résultat classé.','social-muted'));
-   for(const match of data.recent){const row=node('div',undefined,'elo-recent-row'),info=node('div');info.append(node('strong',match.outcome==='win'?'Victoire':match.outcome==='loss'?'Défaite':'Égalité'),node('small',(match.mode==='async'?'Différé':'Direct')+(Number(match.format)===3?' · Meilleur des 3':'')+' · '+new Date(match.created).toLocaleDateString('fr-BE')));const delta=Number(match.delta);row.append(info,node('span',(delta>0?'+':'')+delta+' Elo',delta>0?'elo-positive':delta<0?'elo-negative':'elo-neutral'));recent.append(row);}
+   for(const match of data.recent){const row=node('div',undefined,'elo-recent-row'),info=node('div');info.append(node('strong',Number(match.players)>2&&match.place?'Place '+match.place+'/'+match.players:match.outcome==='win'?'Victoire':match.outcome==='loss'?'Défaite':'Égalité'),node('small',(match.mode==='async'?'Différé':'Direct')+(Number(match.format)===3?' · Meilleur des 3':'')+' · '+new Date(match.created).toLocaleDateString('fr-BE')));const delta=Number(match.delta);row.append(info,node('span',(delta>0?'+':'')+delta+' Elo',delta>0?'elo-positive':delta<0?'elo-negative':'elo-neutral'));recent.append(row);}
   }
  }catch(e){if(!signal.aborted)el('elo-status').textContent=e.message;}
 }
