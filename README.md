@@ -112,3 +112,6 @@ Dégagement automatique de 2 cases (distance euclidienne au bord de piste), cont
 
 ## 0.9.10.1 — barrières de départ/arrivée
 Sur les circuits construits dans l’atelier (dont Hightland), deux prolongements de la ligne de départ/arrivée sont générés hors chaussée jusqu’à la limite du dégagement, par défaut. Option dans l’atelier et export JSON, barrières manuelles indépendantes. Les checkpoints étroits des circuits fermés restent des repères de progression, mais ne sont plus obligatoires pour valider un tour; la validation d’enroulement du tracé reste active. Les circuits point-à-point conservent leurs passages obligatoires. Les passages rapprochés peuvent nécessiter des barrières manuelles supplémentaires.
+
+## 0.9.11 — amis et Speedy
+Barrières rouge/blanc (collision inchangée), Speedy importé au démarrage depuis circuits/Speedy.json avec son identifiant et ses barrières. Demandes d’amitié par pseudo exact depuis Mon compte ou le récapitulatif d’une course en ligne; accepter, refuser, annuler, retirer. Relations persistantes dans Neon/SQLite, aucun e-mail ou identifiant interne exposé. Après refus, nouvelle demande bloquée pendant 24 h. Invitations push, présence et revanche consensuelle prévues séparément.

@@ -23,6 +23,24 @@ await (async()=>{
   const meta=await profile.request('/api/account').catch(()=>({}));if(signal.aborted)return;
   el('privacy-owner').textContent=meta.privacy?.controller&&meta.privacy?.contact?'Responsable : '+meta.privacy.controller+' · Contact : '+meta.privacy.contact:'Responsable et contact à configurer avant ouverture publique.';
   el('email-settings').hidden=!user;el('push-settings').hidden=!user;
+  el('friends-settings').hidden=!user;
+  if(user){
+    let busy=false;
+    const message=t=>el('friends-feedback').textContent=t;
+    function renderFriends(data){
+      el('friends-count').textContent='('+data.incoming.length+')';
+      for(const [id,names,actions] of [['friends-incoming',data.incoming,[['accept','Accepter'],['decline','Refuser']]],['friends-list',data.friends,[['remove','Retirer']]],['friends-outgoing',data.outgoing,[['cancel','Annuler']]]]){
+        const target=el(id);target.replaceChildren();
+        if(!names.length){const empty=document.createElement('p');empty.className='form-help';empty.textContent='Aucun pilote.';target.append(empty);}
+        for(const name of names){const row=document.createElement('div');row.className='friend-row';const label=document.createElement('strong');label.textContent=name;row.append(label);
+          for(const [action,title] of actions){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=title;btn.onclick=()=>{if(action==='remove'&&!confirm('Retirer '+name+' de tes amis ?'))return;void change(action,name);};row.append(btn);}target.append(row);}
+      }
+    }
+    async function refresh(){if(busy||signal.aborted)return;busy=true;try{const data=await profile.request('/api/friends');if(!signal.aborted)renderFriends(data);}catch(e){if(!signal.aborted)message(e.message);}finally{busy=false;}}
+    async function change(action,name){if(busy||signal.aborted)return;busy=true;try{const data=await profile.request('/api/friends',{action,name});if(!signal.aborted){renderFriends(data);message(data.message);}}catch(e){if(!signal.aborted)message(e.message);}finally{busy=false;}}
+    el('friend-form').onsubmit=e=>{e.preventDefault();void change('send',el('friend-name').value.trim());};
+    el('friends-refresh').onclick=refresh;void refresh();setInterval(refresh,20000);
+  }
   el('email-status').textContent=user?.emailVerified?'Adresse vérifiée : '+user.email:'Ajoute et vérifie ton adresse pour récupérer ton compte.';
   const feedback=msg=>el('feedback').textContent=msg;
   const perform=async fn=>{try{await fn();}catch(e){feedback(e.message);}};

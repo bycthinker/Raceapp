@@ -964,7 +964,7 @@ function drawSurface(course, target = board) {
   svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
   svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
   svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
-  for(const [a,b] of RaceAtelier.allBarriers(course)){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.35,'stroke-linecap':'round'},target);}
+  for(const [a,b] of RaceAtelier.allBarriers(course)){(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#17201f','stroke-width':.62,'stroke-linecap':'round'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f8f6ef','stroke-width':.44,'stroke-linecap':'butt'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#d72c39','stroke-width':.44,'stroke-dasharray':'.48 .48','stroke-linecap':'butt'},target));}
   if (boundaries.length !== 2) return;
 
   const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);

@@ -29,7 +29,7 @@ function redraw(){
         const a=draft.points[segment],b=draft.points[(segment+1)%draft.points.length];
         svg('path',{d:path([a,b],false),stroke:'#f4ba65','stroke-width':'.32',fill:'none','stroke-dasharray':'.55 .32'});
       }
-      for(const [a,b] of finishBarriers||[])svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.42,'stroke-linecap':'round'});
+      for(const [a,b] of finishBarriers||[])(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#17201f','stroke-width':.62,'stroke-linecap':'round'}),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f8f6ef','stroke-width':.44,'stroke-linecap':'butt'}),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#d72c39','stroke-width':.44,'stroke-dasharray':'.48 .48','stroke-linecap':'butt'}));
       if(finish){
         const view=lib.gateView(finish),ends=view.stripe();
         svg('line',{...ends,stroke:'#162322','stroke-width':'.6'});
@@ -42,7 +42,7 @@ function redraw(){
     }catch{}
   }
   if(pts.length&&!closed)svg('circle',{cx:pts[0][0],cy:pts[0][1],r:.65,fill:'#f5ad48'});
-  for(const [a,b] of draft.barriers||[])svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.42,'stroke-linecap':'round'});
+  for(const [a,b] of draft.barriers||[])(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#17201f','stroke-width':.62,'stroke-linecap':'round'}),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f8f6ef','stroke-width':.44,'stroke-linecap':'butt'}),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#d72c39','stroke-width':.44,'stroke-dasharray':'.48 .48','stroke-linecap':'butt'}));
   if(mode==='wall'&&wallStart)svg('circle',{cx:wallStart[0],cy:wallStart[1],r:.4,fill:'#ef9571'});
   $('finish-walls').checked=draft.finishWalls!==false;$('finish-walls').disabled=!closed;
   $('wall').disabled=!closed;$('wall').setAttribute('aria-pressed',mode==='wall');$('wall-clear').disabled=!(draft.barriers||[]).length;

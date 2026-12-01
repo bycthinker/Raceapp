@@ -48,7 +48,12 @@ globalThis.RaceReward={
      const badge=document.createElement('strong');badge.style.color=colors[p.rank-1]||colors[3];badge.textContent=p.player.forfeit?'—':p.rank===1?'1er':p.rank+'e';
      const name=document.createElement('span');name.textContent=p.player.name+(p.index===perspective?' · Toi':'');
      const result=document.createElement('small');result.textContent=p.player.forfeit?'Forfait':(p.player.exits??0)>=3?'Déclassé · '+p.player.exits+' sorties':winners.includes(p.index)?(tied?'Égalité':'Vainqueur')+' · '+(p.player.exits??0)+' sortie(s)':(p.player.exits??0)+' sortie(s)';
-     row.append(badge,name,result);list.append(row);
+     row.append(badge,name,result);
+     if(race.code&&RaceProfile.user&&p.player.member&&p.index!==perspective&&p.player.name!==RaceProfile.user.name){
+       const btn=document.createElement('button');btn.type='button';btn.className='finish-friend';btn.textContent='+ Ami';btn.title='Envoyer une demande à '+p.player.name;
+       btn.onclick=async()=>{btn.disabled=true;try{const data=await RaceProfile.request('/api/friends',{action:'send',name:p.player.name});btn.textContent=data.message==='Demande envoyée.'?'Envoyée':data.message==='Déjà ami.'?'Déjà ami':data.message;btn.title=data.message;}catch(e){btn.textContent='Réessayer';btn.title=e.message;btn.disabled=false;}};row.append(btn);
+     }
+     list.append(row);
    }
    container.append(list);
  },
