@@ -1,3 +1,5 @@
+import {capacity,newSeries,settleSeries,concedeSeries} from './series.mjs';
+import './garage-assets.js';
 import './palette.js';
 import { racer, play, courseFor,seasonCourses, advanceTurn, forfeitRace } from './game.mjs';
 
@@ -40,6 +42,7 @@ function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
+async function selectEquipment(store,user,vehicle){if(!user)return null;const data=await store.garage(user.id);if(vehicle&& !RaceGarage.available('vehicle',vehicle,data.progress.level))throw new GameError('Véhicule verrouillé ou inconnu.',403);return {...data.equipment,...(vehicle?{vehicle}:{})};}
 const turnMs=room=>room.deferred?room.turnHours*3600000:25000;
 function expireDeferred(room,now){
  let changed=false;
@@ -77,7 +80,7 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours } = await request.json();
+      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle } = await request.json();
       let design=submitted;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
@@ -89,11 +92,11 @@ export async function api(request, store, user=null) {
       }else if(Object.hasOwn(seasonCourses,course)&&!design)selected=seasonCourses[course];
       else throw new GameError('Circuit inconnu.');
       const newToken = crypto.randomUUID();
-      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,equipment:await store.equipment(user.id),...appearance(shape,color)};
+      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
@@ -123,10 +126,10 @@ export async function api(request, store, user=null) {
       const memberSeat=user && room.players.find(p=>p.accountId===user.id);
       if (memberSeat) return json({room:view(room,memberSeat.token),token:memberSeat.token});
       if (you >= 0) return json({ room:view(room,newToken),token:newToken });
-      if (room.state !== 'lobby' || room.players.length >= 4) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
-      const { name,shape,color } = await request.json();
+      if (room.state !== 'lobby' || room.players.length >= capacity(room)) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
+      const { name,shape,color,vehicle } = await request.json();
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,equipment:user?await store.equipment(user.id):null,...appearance(shape,color,room.players)});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();
@@ -137,7 +140,7 @@ export async function api(request, store, user=null) {
           room.players.splice(you,1);
           room.players=room.players.map((p,i)=>resetDriver(p,i,room));
           if(!room.players.length || hostSeat(room)<0)room.state='closed';
-        }else if(room.state==='racing'){forfeitRace(room,you);}
+        }else if(room.state==='racing'){forfeitRace(room,you);}else if(room.state==='finished'&&room.series&&!room.series.complete){concedeSeries(room,you);}
       }else if (action === 'start') {
         if (you !== hostSeat(room) || room.state !== 'lobby' || room.players.length < 2) {
           throw new GameError('L’hôte peut lancer la course dès que deux joueurs sont prêts.',409);
@@ -145,10 +148,16 @@ export async function api(request, store, user=null) {
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
       } else if (action === 'restart'||action==='rematch-decline') {
+        settleSeries(room);
         if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
         const eligible=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
         if(eligible.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
-        if(action==='rematch-decline'){
+        if(room.series&&!room.series.complete){
+          if(action==='rematch-decline'){concedeSeries(room,you);}
+          else{const series=room.series;if(!series.ready.includes(you))series.ready.push(you);
+            if(eligible.every(i=>series.ready.includes(i))){room.players=room.players.map((driver,index)=>resetDriver(driver,index,room));uniqueColors(room);series.ready=[];Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:series.played%2,roundStart:series.played%2,round:1,winners:[],replay:[],lastLap:null,rematch:null});}
+          }
+        }else if(action==='rematch-decline'){
           if(!room.rematch||room.rematch.declined!==undefined)throw new GameError('Aucune proposition active.',409);
           room.rematch.declined=you;
         }else{
@@ -158,7 +167,8 @@ export async function api(request, store, user=null) {
           if(eligible.every(i=>room.rematch.accepted.includes(i))){
             room.players=eligible.map((i,index)=>resetDriver(room.players[i],index,room));
             uniqueColors(room);
-            Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
+            if(room.series)room.series=newSeries();
+            Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,roundStart:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
           }
         }
       } else {
@@ -169,6 +179,7 @@ export async function api(request, store, user=null) {
       }
       if(room.state === 'racing' && !keepDeadline) room.deadline=Date.now()+turnMs(room);
     }
+    settleSeries(room);
     room.revision += 1;
     if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
     return json({room:view(room,newToken), ...(action === 'join' ? {token:newToken} : {})});

@@ -171,7 +171,8 @@ export async function accounts(db) {
           await tx.run('INSERT INTO seat_sessions(digest,owner,expiry) VALUES($1,$2,$3)',hash(secret),id,Date.now()+12*3600000);
         });
         const p=await xp.get(id);const equipped=await db.get('SELECT vehicle,emblem,trail FROM garage_equipment WHERE owner=$1',id);
-        return response({user:{id,name:existing.name},seat:secret,equipment:RaceGarage.clean(equipped,p.level)});
+        const pref=await db.get('SELECT color FROM pilot_preferences WHERE owner=$1',id);
+        return response({user:{id,name:existing.name},seat:secret,equipment:RaceGarage.clean(equipped,p.level),level:p.level,color:pref?.color??null});
       }
       await db.transaction(async tx=>{
         await tx.run('DELETE FROM sessions WHERE expiry<=$1 OR digest=$2',Date.now(),token ? hash(token) : '');

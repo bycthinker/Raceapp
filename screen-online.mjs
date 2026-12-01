@@ -4,6 +4,7 @@ const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,
 
 await RaceProfile.ready;if(signal.aborted)return;
 const member=RaceProfile.user;
+let pilotPrefs=member?await RaceProfile.request('/api/garage').catch(()=>null):null;if(signal.aborted)return;
 const identityKey = key => member ? key+':'+member.id : key;
 const byId = id => document.getElementById(id);
 const board = byId('board');
@@ -19,7 +20,13 @@ const backURL=()=>deferred?'online.html?mode=async':'index.html';
 const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
 if(window.RaceView)RaceView.canLeave=()=>deferred||room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
-const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>colorPicker.style.color=colorPicker.value;
+const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>{colorPicker.style.color=colorPicker.value;drawVehiclePreview();};
+if(pilotPrefs?.color)colorPicker.value=pilotPrefs.color;colorPicker.style.color=colorPicker.value;
+const vehiclePicker=byId('pilot-shape');
+if(member){vehiclePicker.replaceChildren();for(const [id,title,needed] of RaceGarage.catalogue.vehicle){const o=new Option(title+(needed>(pilotPrefs?.progress.level??1)?' · 🔒 Niv. '+needed:''),id);o.disabled=needed>(pilotPrefs?.progress.level??1);vehiclePicker.add(o);}vehiclePicker.value=pilotPrefs?.equipment.vehicle||'formula';}
+function drawVehiclePreview(){const target=byId('entry-vehicle-preview');target.replaceChildren();if(!member)return;const node=target.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox','-1.45 -.85 2.9 1.7');node.setAttribute('aria-hidden','true');target.append(node);RaceGarage.car(node,vehiclePicker.value,colorPicker.value);}
+vehiclePicker.onchange=drawVehiclePreview;drawVehiclePreview();
+byId('save-pilot').hidden=!member;byId('save-pilot').onclick=async()=>{if(!pilotPrefs)return;const btn=byId('save-pilot');btn.disabled=true;try{const color=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});pilotPrefs=color;pilotPrefs=await RaceProfile.request('/api/garage',{...color.equipment,vehicle:vehiclePicker.value});byId('pilot-feedback').textContent='Préférences enregistrées.';}catch(e){byId('pilot-feedback').textContent=e.message;}finally{btn.disabled=false;}};
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
 roomInput.value = inviteCode.toUpperCase();
@@ -32,13 +39,16 @@ entry.querySelector('[value="create"]').hidden=!member;
 if (!member) {
   for (const selector of ['#track','#lap-goal','label[for="track"]','label[for="lap-goal"]']) entry.querySelector(selector).hidden=true;
   byId('public-setting').hidden=true;
-  roomInput.required=false;
+  roomInput.required=false;byId('tab-create').hidden=true;byId('tab-mine').hidden=true;byId('entry-pilot').open=true;
 }
 
+let entryTab=inviteCode||!member?'join':'create';
+function switchEntry(tab){entryTab=tab;for(const k of ['create','join','mine']){byId('entry-'+k).hidden=k!==tab;byId('tab-'+k).setAttribute('aria-pressed',String(k===tab));}if(tab==='join')void listRooms();if(tab==='mine')void listMine();}
+for(const tab of ['create','join','mine'])byId('tab-'+tab).onclick=()=>switchEntry(tab);
 function modeUI(){
  byId('online-title').textContent=deferred?'Course en différé':'Course en ligne';
  byId('async-settings').hidden=!deferred||!member;
- byId('my-async').hidden=!deferred||!member;
+ byId('my-async').hidden=!deferred||!member;byId('my-direct').hidden=deferred||!member;byId('series-setting').hidden=deferred;
  byId('online-rule').textContent=deferred?'2 à 4 pilotes · Chaque coup est sauvegardé.':'2 à 4 joueurs · 25 secondes par déplacement';
  if(deferred&&!member){byId('online-profile').textContent='Connecte-toi pour jouer en différé.';entry.querySelector('[value="join"]').hidden=true;byId('public-browser').hidden=true;}
  else {entry.querySelector('[value="join"]').hidden=false;byId('public-browser').hidden=false;}
@@ -167,7 +177,7 @@ async function listRooms(){
       }
       existing.delete(r.code);
       row.querySelector('strong').textContent=r.circuit+' · '+r.host;
-      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
+      row.querySelector('small').textContent=r.players+'/'+r.capacity+' pilotes · '+(r.bestOf===3?'Meilleur des 3 · ':'')+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
       row.querySelector('button').disabled=pending;
     }
     for(const node of existing.values())node.remove();
@@ -674,6 +684,7 @@ function playFinishedReplay() {
     globalThis.RaceAudio?.result(outcome);
     overlay.dataset.outcome=outcome;
     RaceReward.recap(content,race,standings(race),perspective);
+    if(race.series){const score=document.createElement('p');score.className='series-score';score.textContent=(race.series.complete?'Série terminée':'Meilleur des 3')+' · '+race.players.map((p,i)=>p.name+' '+race.series.score[i]).join(' — ');content.append(score);}
     if(outcome==='win')finishCelebration(overlay,reduced);
     seq.timer=setTimeout(()=>{
       if(!valid())return;
@@ -682,7 +693,7 @@ function playFinishedReplay() {
       RaceReward.show(content,race,true,valid,{}).then(shown=>{
         if(!valid())return;
         content.append(next);next.disabled=false;next.focus({preventScroll:true});
-        if(room?.players.filter(p=>!p.forfeit).length>=2&&!room.players[room.you]?.forfeit){const social=document.createElement('button');social.type='button';social.className='secondary';social.textContent='Voir les options de revanche';social.onclick=()=>{cancelFinishSequence();byId('rematch-panel').scrollIntoView({block:'center'});};content.append(social);}
+        if(room?.players.filter(p=>!p.forfeit).length>=2&&!room.players[room.you]?.forfeit){const social=document.createElement('button');social.type='button';social.className='secondary';social.textContent=room?.series&&!room.series.complete?'Préparer la prochaine course':'Voir les options de revanche';social.onclick=()=>{cancelFinishSequence();byId('rematch-panel').scrollIntoView({block:'center'});};content.append(social);}
       }).catch(error=>{
         if(!valid())return;
         console.error('Récompense:',error);
@@ -840,6 +851,8 @@ function render() {
   document.querySelector('.shell').classList.toggle('playing',racing);
   layoutRaceControls(racing);
   for (const button of entry.querySelectorAll('button')) button.disabled = pending;
+  byId('resume-direct').disabled=pending||!localStorage.getItem(identityKey('cq-last'));
+  byId('save-pilot').disabled=pending||!pilotPrefs;
   const active = room?.state === 'racing' ? room.players[room.turn] : null;
   const course = courseFor(room);
   const myTurn = active && room.you === room.turn;
@@ -852,12 +865,13 @@ function render() {
   draw(active,choices);
   updateReplayControls();
   updateClock();
-  if (!room) return;
+  if (!room){byId('series-score').hidden=true;return;}
   byId('display-code').textContent = room.code;
   const inv=byId('invite-friends');
-  inv.hidden=!(member&&room.state==='lobby'&&room.players.length<4);
+  inv.hidden=!(member&&room.state==='lobby'&&room.players.length<(room.series?2:4));
   if(!inv.hidden)void loadInviteFriends();
   renderRematch();
+  const score=byId('series-score');score.hidden=!room.series;if(room.series){const series=room.series;score.textContent=(series.complete?(series.winner===null?'Série nulle':room.players[series.winner]?.name+' remporte la série'):'Course '+Math.min(3,series.played+(room.state==='finished'?0:1))+'/3')+' · '+room.players.map((p,i)=>p.name+' '+series.score[i]).join(' — ');}
   const lobby = byId('lobby-heading');
   if (lobby) lobby.hidden = room.state !== 'lobby';
   byId('async-leave-lobby').hidden=!deferred||room.state!=='lobby';
@@ -915,7 +929,7 @@ function render() {
     primaryAction = action;
   };
   if (room.state === 'lobby') {
-    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur 4';
+    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.series?2:4);
     hint.textContent = room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
     if (room.you === room.host) showButton('Lancer la course','start',room.players.length < 2);
   } else if (room.state === 'finished') {
@@ -951,12 +965,12 @@ entry.addEventListener('submit',event => {
   const name = byId('name').value.trim();
   if(deferred&&!member){notice('Connecte-toi pour jouer en différé.');return;}
   if (!name) { notice('Entre ton pseudo.'); return; }
-  const joining = !member || event.submitter?.value === 'join';
+  const joining = !member || event.submitter?.value === 'join' || entryTab==='join';
   const code = roomInput.value.trim().toUpperCase();
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:member?'circle':vehiclePicker.value,...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value)},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });
@@ -981,6 +995,8 @@ function renderRematch(){
  const panel=byId('rematch-panel'),yes=byId('rematch-yes'),no=byId('rematch-no'),status=byId('rematch-status');
  panel.hidden=!(room?.state==='finished'&&!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2);
  if(panel.hidden)return;
+ if(room.series&&!room.series.complete){const series=room.series;status.textContent='Série en cours · '+series.ready.length+'/2 pilotes prêts';yes.textContent='Prêt pour la prochaine course';yes.disabled=pending||series.ready.includes(room.you);no.hidden=false;no.textContent='Abandonner la série';no.disabled=pending;return;}
+ no.textContent='Refuser';
  const proposal=room.rematch,accepted=proposal?.accepted||[],total=room.players.filter(p=>!p.forfeit).length;
  status.textContent=proposal?.declined!==undefined?'Revanche refusée par '+room.players[proposal.declined]?.name+'.':proposal?room.players[proposal.proposer]?.name+' propose une revanche · '+accepted.length+'/'+total+' prêts.':'Même circuit, mêmes réglages. Tous les pilotes doivent accepter.';
  yes.textContent=proposal?'Accepter la revanche':'Proposer une revanche';
@@ -993,7 +1009,7 @@ function rematchVote(action){
  busy(async()=>{const result=await request('/'+room.code+'/'+action,{revision:room.revision});setRoom(result.room);});
 }
 byId('rematch-yes').onclick=()=>rematchVote('restart');
-byId('rematch-no').onclick=()=>rematchVote('rematch-decline');
+byId('rematch-no').onclick=()=>{if(room?.series&&!room.series.complete&&!confirm('Abandonner la série ?'))return;rematchVote('rematch-decline');};
 function submitAction() {
   if (!room || !primaryAction) return;
   const action = primaryAction;
@@ -1045,7 +1061,8 @@ async function exitRoom(event){
   if(pending)return;
   if(deferred&&event?.currentTarget?.id!=='forfeit'&&event?.currentTarget?.id!=='async-leave-lobby'){stopReplay();goScreen(backURL());return;}
   if(room.state==='racing' && !confirm('Quitter cette course et déclarer forfait ?'))return;
-  if(room.state==='racing'||room.state==='lobby'){
+  if(room.state==='finished'&&room.series&&!room.series.complete&&!confirm('Quitter et abandonner la série ?'))return;
+  if(room.state==='racing'||room.state==='lobby'||room.state==='finished'&&room.series&&!room.series.complete){
     pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing'&&!deferred)recordRace(data.room,'En direct',[room.you]);}catch(error){notice(error.message);return;}finally{pending=false;}
   }
   if (pending) return;
@@ -1065,10 +1082,13 @@ for(const id of ['leave','forfeit','home','async-leave-lobby'])byId(id).onclick=
 document.querySelector('.mast a').onclick=exitRoom;
 
 render();
-const resumeCode = inviteCode || (!inviteFriend&&!deferred&&localStorage.getItem(identityKey('cq-last')));
+switchEntry(entryTab);
+const lastDirect=localStorage.getItem(identityKey('cq-last'));
+byId('resume-direct').disabled=!lastDirect;byId('resume-direct').onclick=()=>{if(lastDirect)goScreen('online.html?salle='+encodeURIComponent(lastDirect));};
+const resumeCode = inviteCode;
 const resumeToken = resumeCode && localStorage.getItem(identityKey('cq-token-'+resumeCode));
 if (resumeToken||(resumeCode&&member)) busy(async () => {
-  try{const data = await request('/'+resumeCode,undefined,resumeToken);remember({...data,token:data.token||resumeToken});}catch(error){if(error.status===403){notice('Rejoins ce salon avec son code.');return;}throw error;}
+  try{const data = await request('/'+resumeCode,undefined,resumeToken);remember({...data,token:data.token||resumeToken});}catch(error){if(error.status===403){switchEntry('join');notice('Rejoins ce salon avec son code.');return;}throw error;}
 });
 setInterval(refresh,1400);
 listRooms();listMine();

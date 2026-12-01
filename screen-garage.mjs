@@ -3,12 +3,14 @@ export async function mount(scope){
  await RaceProfile.ready;if(signal.aborted)return;
  const user=RaceProfile.user;
  let equipment={...RaceGarage.defaults},level=1,category='vehicle',busy=false,ready=!user;
+ let color=RacePalette[0][0];const colorSelect=el('garage-color');for(const [hex,label] of RacePalette)colorSelect.add(new Option('● '+label,hex));colorSelect.disabled=!user;el('garage-save-color').disabled=!user;
+ colorSelect.onchange=()=>{color=colorSelect.value;render();};el('garage-save-color').onclick=async()=>{try{const data=await RaceProfile.request('/api/garage',{action:'color',color});color=data.color;message('Couleur préférée enregistrée.');render();}catch(e){message(e.message);}};
  const categories={vehicle:'Véhicules',emblem:'Emblèmes',trail:'Traces'};
  const message=t=>el('garage-status').textContent=t;
  function svg(parent,viewBox){const node=parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox',viewBox);node.setAttribute('aria-hidden','true');parent.append(node);return node;}
  function preview(parent,key,id){
    const node=svg(parent,key==='vehicle'?'-1.45 -.85 2.9 1.7':key==='emblem'?'-14 -14 28 28':'0 0 12 3');
-   if(key==='vehicle')RaceGarage.car(node,id);
+   if(key==='vehicle')RaceGarage.car(node,id,color);
    else if(key==='emblem')RaceGarage.emblem(node,id);
    else RaceGarage.trail(node,'0.5,2.5 3.5,0.5 7,0.5 11.5,2.5','#d1f895',id,.14);
  }
@@ -25,5 +27,5 @@ export async function mount(scope){
  el('garage-login').hidden=Boolean(user);
  el('garage-level').textContent=user?'Chargement de ta collection…':'Découvre la collection · mode invité';
  render();
- if(user){try{const data=await RaceProfile.request('/api/garage');if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;ready=true;el('garage-level').textContent='Niveau '+level+' · '+data.progress.title+' · '+data.progress.xp+' XP';render();}catch(e){if(!signal.aborted)message(e.message);}}
+ if(user){try{const data=await RaceProfile.request('/api/garage');if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;color=data.color||color;colorSelect.value=color;ready=true;el('garage-level').textContent='Niveau '+level+' · '+data.progress.title+' · '+data.progress.xp+' XP';render();}catch(e){if(!signal.aborted)message(e.message);}}
 }

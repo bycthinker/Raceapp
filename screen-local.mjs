@@ -676,7 +676,7 @@ function pickAiMove(state){
 }
 
 const seatProfiles=new Map();
-let primaryEquipment=null;
+let primaryEquipment=null,primaryPrefs=null;
 let seatBusy=false;
 function updateColorChoices(){
  const fields=[...document.querySelectorAll('select[data-pilot-color]')];
@@ -705,7 +705,7 @@ function refreshNames() {
     color.addEventListener('change',()=>{style.color=color.value;color.style.color=color.value;updateColorChoices();});
     const shape=document.createElement('select');shape.setAttribute('aria-label','Forme joueur '+(index+1));
     for(const [value,title] of [['circle','● Boule'],['cross','✚ Croix'],['square','■ Carré'],['triangle','▲ Triangle']])shape.add(new Option(title,value));
-    shape.value=style.shape;shape.addEventListener('change',()=>style.shape=shape.value);
+    const prefs=index===0?primaryPrefs:seatProfiles.get(index);if(account&&prefs&&!tutorial){shape.replaceChildren();const level=prefs.progress?.level??prefs.level??1;for(const [id,title,needed] of RaceGarage.catalogue.vehicle){const o=new Option(title+(needed>level?' · 🔒 Niv. '+needed:''),id);o.disabled=needed>level;shape.add(o);}shape.value=style.vehicle||prefs.equipment?.vehicle||'formula';shape.addEventListener('change',()=>style.vehicle=shape.value);}else{shape.value=style.shape;shape.addEventListener('change',()=>style.shape=shape.value);}
     fields.append(label,field);
     if(!solo&&!ai&&(index>0||!RaceProfile.user)){
       const seatBox=document.createElement('div');seatBox.className='seat-account';
@@ -728,7 +728,7 @@ function refreshNames() {
             try{
               const data=await RaceProfile.request('/api/account/seat',{name:name.value,password:password.value});
               if(data.user.id===RaceProfile.user?.id||[...seatProfiles.values()].some(p=>p.user.id===data.user.id))throw Error('Ce compte occupe déjà une place.');
-              seatProfiles.set(index,data);password.value='';refreshNames();
+              seatProfiles.set(index,data);if(data.color&&RacePalette.some(([hex])=>hex===data.color))pilotStyles[index].color=data.color;delete pilotStyles[index].vehicle;password.value='';refreshNames();
             }catch(e){message.textContent=e.message;}finally{password.value='';seatBusy=false;submit.disabled=false;}
           };
         }
@@ -751,7 +751,7 @@ function startRace() {
   stopReplay();
   let players = Array.from(byId('names').querySelectorAll('input[data-index]'),(field,index) =>
     ({...racer(field.value.trim() || 'Joueur '+(index+1),null,index,tutorial?ovalCourse:selectedCourse),...pilotStyles[index]}));
-  if(!tutorial)players.forEach((p,i)=>{p.equipment=i===0?primaryEquipment:seatProfiles.get(i)?.equipment??null;});
+  if(!tutorial)players.forEach((p,i)=>{const equipment=i===0?primaryEquipment:seatProfiles.get(i)?.equipment??null;p.equipment=equipment?{...equipment,...(pilotStyles[i].vehicle?{vehicle:pilotStyles[i].vehicle}:{})}:null;});
   if(relay){const drivers=players;players=[0,2].map((i,team)=>({...racer('Équipe '+(team?'B':'A'),null,team,selectedCourse),...pilotStyles[i],equipment:drivers[i].equipment??null,pilots:[drivers[i].name,drivers[i+1].name]}));}
   const lapGoal = byId('lap-goal').value === '2' ? 2 : 1;
   const participants=Array.from(byId('names').querySelectorAll('input[data-index]'),(field,i)=>({name:field.value,playerIndex:relay?Math.floor(i/2):i,account:i===0?(RaceProfile.user?{user:RaceProfile.user}:null):seatProfiles.get(i)})).filter((_,i)=>!ai||i===0);
@@ -1503,9 +1503,9 @@ function render(){
 
 entry.addEventListener('submit',async event => {
   event.preventDefault();
-  await RaceProfile.ready;
+  await prefsReady;
   if (room || seatBusy) return;
-  primaryEquipment=RaceProfile.user?await RaceProfile.request('/api/garage').then(d=>d.equipment).catch(()=>null):null;
+  primaryEquipment=primaryPrefs?.equipment??null;
   if(room||seatBusy||signal.aborted)return;
   refreshNames();
   startRace();
@@ -1593,7 +1593,7 @@ function exitLocal(e){e.preventDefault();
 byId('home').onclick=exitLocal;document.querySelector('.mast a').onclick=exitLocal;
 byId('leave').onclick=exitLocal;
 refreshNames();
-RaceProfile.ready.then(()=>{if(!signal.aborted&&!room)refreshNames()});
+const prefsReady=RaceProfile.ready.then(async()=>{if(RaceProfile.user&&!tutorial){primaryPrefs=await RaceProfile.request('/api/garage').catch(()=>null);if(primaryPrefs?.color)pilotStyles[0].color=primaryPrefs.color;}if(!signal.aborted&&!room)refreshNames()});
 if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else render();
 
 

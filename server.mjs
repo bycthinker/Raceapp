@@ -1,3 +1,4 @@
+import {capacity,settleSeries} from './series.mjs';
 import {setupPush} from './push.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -43,6 +44,7 @@ async function updateMembership(tx,room){
 }
 const store={
   equipment:async owner=>(await garage.get(owner))?.equipment??null,
+  garage:owner=>garage.get(owner),
   insert:room=>db.transaction(async tx=>{
     const created=(await tx.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1;
     if(created&&room.public)await tx.run('INSERT INTO public_lobbies(code,seen) VALUES($1,$2)',room.code,Date.now());
@@ -53,8 +55,8 @@ const store={
     const rows=await db.all('SELECT r.data,l.seen FROM public_lobbies l JOIN rooms r ON r.code=l.code WHERE l.seen>$1 ORDER BY l.seen DESC LIMIT 500',deferred?0:Date.now()-120000);
     return rows.flatMap(row=>{
       const r=JSON.parse(row.data);
-      if(!r.public||Boolean(r.deferred)!==deferred||r.state!=='lobby'||r.players.length>=4)return [];
-      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:4,turnHours:r.turnHours}];
+      if(!r.public||Boolean(r.deferred)!==deferred||r.state!=='lobby'||r.players.length>=capacity(r))return [];
+      return [{code:r.code,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:capacity(r),bestOf:r.series?.format??1,turnHours:r.turnHours}];
     });
   },
   async listMine(owner){return (await db.all('SELECT r.data FROM async_members m JOIN rooms r ON r.code=m.code WHERE m.owner=$1 ORDER BY m.active DESC,m.updated DESC LIMIT 100',owner)).map(r=>JSON.parse(r.data));},
@@ -64,6 +66,7 @@ const store={
   get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
   official:id=>circuits.get(id),
   update:room=>db.transaction(async tx=>{
+    settleSeries(room);
     const prior=JSON.parse((await tx.get('SELECT data FROM rooms WHERE code=$1',room.code))?.data??'null');
     const changed=(await tx.run('UPDATE rooms SET revision=$1,data=$2 WHERE code=$3 AND revision=$4',room.revision,JSON.stringify(room),room.code,room.revision-1)).changes===1;
     if(changed){await updateMembership(tx,room);await push.enqueue(tx,room,prior);}

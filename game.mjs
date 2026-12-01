@@ -386,9 +386,8 @@ function forfeitRace(room,index){
 }
 function advanceTurn(room){
   do{
-    room.turn++;
-    if(room.turn===room.players.length){
-      room.turn=0;
+    room.turn=(room.turn+1)%room.players.length;
+    if(room.turn===(room.roundStart??0)){
       if(finishWinners(room))return;
       room.round++;
     }
