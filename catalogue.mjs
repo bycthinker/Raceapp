@@ -1,10 +1,13 @@
+import {circuitRotation} from './rotation.mjs';
 import './atelier-core.js';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 export async function catalogue(db){
   await db.exec('CREATE TABLE IF NOT EXISTS circuits(id TEXT PRIMARY KEY, name TEXT NOT NULL, design TEXT NOT NULL)');
+  const list=async()=> (await db.all("SELECT design FROM circuits WHERE id LIKE 'officiel-%' ORDER BY lower(name),id")).map(r=>JSON.parse(r.design));
   return {
-    list:async()=> (await db.all('SELECT design FROM circuits ORDER BY lower(name),id')).map(r=>JSON.parse(r.design)),
+    list,
+    rotation:async()=>circuitRotation(await list()),
     get:async id=>{const r=await db.get('SELECT design FROM circuits WHERE id=$1',id);return r&&JSON.parse(r.design);},
     async importFile(file,tx=db){
       const design=RaceAtelier.fromFile(file);

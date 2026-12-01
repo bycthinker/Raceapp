@@ -153,16 +153,8 @@ function seasonEdges(nodes,sx,sy){
   return sides.sort((a,b)=>area(b)-area(a));
 }
 const seasonCourses={r10:RaceAtelier.hightland()};
-function fillCoursePicker(picker){
-  for(const course of Object.values(seasonCourses))picker.add(new Option(course.name,course.id));
-  const group=document.createElement('optgroup');group.label='Mes circuits';
-  for(const d of RaceAtelier.list()){
-    try{const course=RaceAtelier.build(d);seasonCourses[d.id]=course;group.append(new Option(course.name,d.id));}catch{}
-  }
-  if(group.children.length)picker.append(group);
-  const requested=new URLSearchParams(location.search).get('circuit');
-  picker.value=requested && Object.hasOwn(seasonCourses,requested)?requested:'r10';
-  void RaceAtelier.addOfficial(picker,seasonCourses);
+function fillCoursePicker(picker,{testDraft=false}={}){
+  return RaceAtelier.addOfficial(picker,seasonCourses,{testDraft});
 }
 const courseFor = room => Object.hasOwn(seasonCourses,room?.course) ? seasonCourses[room.course] : ({paper:paperCourse,spa:spaCourse,oval:ovalCourse})[room?.course] ?? straightCourse;
 const paperSectors = [
@@ -417,7 +409,8 @@ const count = byId('driver-count');
 if(location.protocol==='file:' && location.hash.startsWith('#dessin=')){
   try{const d=JSON.parse(decodeURIComponent(location.hash.slice(8)));RaceAtelier.restorePreview(d)}catch{}
 }
-const trackPicker=byId('track');fillCoursePicker(trackPicker);
+const trackPicker=byId('track');const editorTest=new URLSearchParams(location.search).get('from')==='atelier';
+let rotation=await fillCoursePicker(trackPicker,{testDraft:editorTest});if(signal.aborted)return;
 trackPicker.addEventListener('change',()=>render());
 let room = null;
 let selected = null;
@@ -766,7 +759,8 @@ function startRace() {
     alert('Ce circuit personnel a expiré. Choisis un autre tracé.');
     RaceView.navigate(location.href,true);return;
   }
-  const selectedCourse=seasonCourses[trackPicker.value];
+  const selectedCourse=tutorial?ovalCourse:seasonCourses[trackPicker.value];
+  if(!selectedCourse){alert('Charge le catalogue des circuits avant de jouer.');return;}
   if(ai)prepareRoad(selectedCourse.nodes);
   stopReplay();
   let players = Array.from(byId('names').querySelectorAll('input[data-index]'),(field,index) =>
@@ -1020,7 +1014,7 @@ function directionPosition(view,endpoints){
 }
 function draw(active, choices) {
   board.replaceChildren();
-  const course=room?courseFor(room):seasonCourses[trackPicker.value];
+  const course=room?courseFor(room):(seasonCourses[trackPicker.value]??seasonCourses.r10);
   byId('circuit-title').textContent=course.name??(tutorial?'Petit ovale':'Hightland');
   const {width,height,start,finish,grid:startingPositions} = course;
   if (zoom && active) {
@@ -1527,6 +1521,10 @@ entry.addEventListener('submit',async event => {
   const launchButton=entry.querySelector('button[type="submit"]');launchButton.disabled=true;
   try{
    await prefsReady;
+    if(!tutorial&&!editorTest){
+      const chosen=trackPicker.value;rotation=await fillCoursePicker(trackPicker);
+      if(!rotation.active.includes(chosen)){render();alert(rotation.active.length?'La rotation a changé. Choisis ton circuit.':'Catalogue indisponible. Réessaie.');return;}
+    }
    if(room||seatBusy||signal.aborted)return;
    if(!tutorial&&RaceProfile.user&&primaryPrefs&&!primaryPrefs.colorConfigured){
     primaryPrefs=await RaceProfile.request('/api/garage',{action:'color',color:pilotStyles[0].color});
@@ -1619,7 +1617,7 @@ byId('home').onclick=exitLocal;document.querySelector('.mast a').onclick=exitLoc
 byId('leave').onclick=exitLocal;
 refreshNames();
 const prefsReady=RaceProfile.ready.then(async()=>{if(!tutorial){if(RaceProfile.user){primaryPrefs=await RaceProfile.request('/api/garage').catch(()=>null);if(primaryPrefs?.color)pilotStyles[0].color=primaryPrefs.color;}else if(RaceGarage.guestColor())pilotStyles[0].color=RaceGarage.guestColor();}preferencesLoaded=true;if(!signal.aborted&&!room)refreshNames()});
-if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else render();
+if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else{render();if(!editorTest)setInterval(async()=>{if(room||starting||signal.aborted||rotation.nextChange&&Date.now()<rotation.nextChange)return;rotation=await fillCoursePicker(trackPicker);if(!signal.aborted&&!room)render();},30000);}
 
 
 }

@@ -13,7 +13,7 @@ const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
 if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
 const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>colorPicker.style.color=colorPicker.value;
-const trackPicker=byId('track');fillCoursePicker(trackPicker);
+const trackPicker=byId('track');await fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
 roomInput.value = inviteCode.toUpperCase();
 byId('name').value = member?.name || localStorage.getItem('cq-name') || '';
@@ -395,7 +395,7 @@ function directionPosition(view,endpoints){
 }
 function draw(active, choices) {
   board.replaceChildren();
-  const course=room?courseFor(room):seasonCourses[trackPicker.value];
+  const course=room?courseFor(room):(seasonCourses[trackPicker.value]??seasonCourses.r10);
   byId('circuit-title').textContent=course.name ?? 'Hightland';
   const {width,height,start,finish,grid:startingPositions} = course;
   if (zoom && active) {

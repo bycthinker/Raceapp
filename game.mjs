@@ -133,16 +133,8 @@ function seasonEdges(nodes,sx,sy){
   return sides.sort((a,b)=>area(b)-area(a));
 }
 const seasonCourses={r10:RaceAtelier.hightland()};
-function fillCoursePicker(picker){
-  for(const course of Object.values(seasonCourses))picker.add(new Option(course.name,course.id));
-  const group=document.createElement('optgroup');group.label='Mes circuits';
-  for(const d of RaceAtelier.list()){
-    try{const course=RaceAtelier.build(d);seasonCourses[d.id]=course;group.append(new Option(course.name,d.id));}catch{}
-  }
-  if(group.children.length)picker.append(group);
-  const requested=new URLSearchParams(location.search).get('circuit');
-  picker.value=requested && Object.hasOwn(seasonCourses,requested)?requested:'r10';
-  void RaceAtelier.addOfficial(picker,seasonCourses);
+function fillCoursePicker(picker,{testDraft=false}={}){
+  return RaceAtelier.addOfficial(picker,seasonCourses,{testDraft});
 }
 const customCache=new Map();
 function customCourse(d){

@@ -36,7 +36,7 @@ function setupPilotUI(){
  byId('entry-vehicle-name').textContent=RaceGarage.catalogue.vehicle.find(v=>v[0]===vehiclePicker.value)?.[1]||'Marqueur classique';
 }
 setupPilotUI();
-const trackPicker=byId('track');fillCoursePicker(trackPicker);
+const trackPicker=byId('track');let rotation=await fillCoursePicker(trackPicker);if(signal.aborted)return;
 trackPicker.addEventListener('change',()=>render());
 const rankedPicker=byId('ranked-mode'),rankedFilter=byId('ranked-filter'),rankedConsent=byId('ranked-consent');
 let previousPublic=byId('public-room').checked;
@@ -48,7 +48,7 @@ function updateRankedSettings(){
  byId('public-room').disabled=ranked;
  byId('public-room').checked=ranked||previousPublic;
  for(const opt of trackPicker.options){const allowed=opt.value==='r10'||opt.value.startsWith('officiel-');opt.disabled=ranked&&!allowed;}
- if(ranked&&trackPicker.selectedOptions[0]?.disabled)trackPicker.value='r10';
+ if(ranked&&trackPicker.selectedOptions[0]?.disabled){const option=[...trackPicker.options].find(o=>!o.disabled);if(option)trackPicker.value=option.value;}
 }
 if(params.get('ranked')==='1'&&member){rankedPicker.value='ranked';rankedFilter.value='ranked';}
 rankedPicker.onchange=()=>{updateRankedSettings();render();};
@@ -475,7 +475,7 @@ function directionPosition(view,endpoints){
 }
 function draw(active, choices) {
   board.replaceChildren();
-  const course=room?courseFor(room):seasonCourses[trackPicker.value];
+  const course=room?courseFor(room):(seasonCourses[trackPicker.value]??seasonCourses.r10);
   byId('circuit-title').textContent=course.name ?? 'Hightland';
   const {width,height,start,finish,grid:startingPositions} = course;
   if (zoom && active) {
@@ -1000,6 +1000,7 @@ entry.addEventListener('submit',event => {
   const code = roomInput.value.trim().toUpperCase();
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
+    if(!joining){const chosen=trackPicker.value;rotation=await fillCoursePicker(trackPicker);updateRankedSettings();render();if(!rotation.active.includes(chosen))throw Error(rotation.active.length?'La rotation a changé. Choisis ton circuit.':'Catalogue indisponible. Réessaie.');}
     if(member&&firstColor()){pilotPrefs=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});byId('pilot-color-setting').hidden=true;}
     else if(!member&&firstColor()){RaceGarage.saveGuestColor(colorPicker.value);byId('pilot-color-setting').hidden=true;}
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
@@ -1115,6 +1116,7 @@ async function exitRoom(event){
 for(const id of ['leave','forfeit','home','async-leave-lobby'])byId(id).onclick=exitRoom;
 document.querySelector('.mast a').onclick=exitRoom;
 
+setInterval(async()=>{if(room||pending||signal.aborted||rotation.nextChange&&Date.now()<rotation.nextChange)return;rotation=await fillCoursePicker(trackPicker);if(!signal.aborted&&!room){updateRankedSettings();render();}},30000);
 render();
 switchEntry(entryTab);
 const lastDirect=localStorage.getItem(identityKey('cq-last'));
@@ -1136,3 +1138,4 @@ function updateClock() {
 setInterval(updateClock,250);
 
 }
+

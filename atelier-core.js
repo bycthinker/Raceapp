@@ -1,6 +1,6 @@
 // Moteur commun à l'éditeur, au navigateur de course et au serveur.
 globalThis.RaceAtelier=(()=>{
-  const key='raceapp:atelier:v1',dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const key='raceapp:atelier:v2',dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   const area=r=>r.reduce((v,p,i)=>{const q=r[(i+1)%r.length];return v+p[0]*q[1]-p[1]*q[0]},0);
   const fail=msg=>{throw new Error(msg)};
@@ -343,7 +343,7 @@ globalThis.RaceAtelier=(()=>{
     return ()=>active;
   }
 
-  const prefix='raceapp:atelier:trace:';
+  const prefix='raceapp:atelier:trace:v2:';
   const week=7*24*60*60*1000;
   const personalId=id=>typeof id==='string' && /^perso-[a-z0-9-]{1,64}$/i.test(id);
   function migrate() {
@@ -398,21 +398,35 @@ globalThis.RaceAtelier=(()=>{
     if(file?.format!=='raceapp-circuit'||file.version!==1)fail('Choisis un fichier de circuit Raceapp au format JSON version 1.');
     return clean(file.circuit);
   }
-  async function addOfficial(picker,courses) {
-    if(location.protocol==='file:')return;
+  // A personal draft is selectable only via the editor's test link.
+  async function addOfficial(picker,courses,{testDraft=false}={}){
+    const previous=picker.value;
+    const requested=new URLSearchParams(location.search).get('circuit');
+    if(testDraft&&requested?.startsWith('perso-')){
+      const draft=list().find(d=>d.id===requested);
+      if(draft){const course=build(draft);courses[draft.id]=course;picker.replaceChildren(new Option(course.name,draft.id));picker.value=draft.id;return {active:[draft.id],nextChange:null,test:true};}
+    }
+    const note=picker.parentNode.querySelector('[data-rotation-note]')||picker.ownerDocument.createElement('small');
+    note.dataset.rotationNote='true';note.style.display='block';note.style.margin='0 0 8px';note.style.opacity='.85';
+    if(!note.isConnected)picker.after(note);
+    if(location.protocol==='file:'){picker.replaceChildren(new Option('Hightland','r10'));return {active:['r10'],nextChange:null};}
     try {
-      const data=await fetch('/api/circuits',{signal:AbortSignal.timeout(5000)}).then(r=>r.json());
-      const group=document.createElement('optgroup');group.label='Circuits officiels';
-      for(const d of data.circuits){
-        if(!d.id.startsWith('officiel-') || Object.hasOwn(courses,d.id))continue;
-        const course=build(d);courses[d.id]=course;group.append(new Option(course.name,d.id));
-      }
-      if(group.children.length)picker.insertBefore(group,picker.querySelector('optgroup'));
-      const requested=new URLSearchParams(location.search).get('circuit');
-      if(picker.value==='r10' && requested?.startsWith('officiel-') && Object.hasOwn(courses,requested)){
-        picker.value=requested;picker.dispatchEvent(new Event('change'));
-      }
-    } catch {}
+      const response=await fetch('/api/circuits',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      if(!response.ok)throw Error('Catalogue indisponible');
+      const data=await response.json();
+      const group=picker.ownerDocument.createElement('optgroup');group.label='Circuits officiels';
+      for(const d of data.circuits){if(d.id.startsWith('officiel-'))courses[d.id]=build(d);}
+      for(const id of data.active){const course=courses[id];if(course)group.append(new Option(course.name,id));}
+      if(!group.children.length)throw Error('Aucun circuit disponible');
+      picker.replaceChildren(group);
+      picker.value=data.active.includes(previous)?previous:data.active.includes(requested)?requested:group.children[0].value;
+      note.textContent='2 circuits en rotation · Prochain changement : '+new Date(data.nextChange).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      return data;
+    } catch {
+      picker.replaceChildren(new Option('Catalogue indisponible',''));
+      note.textContent='Connexion nécessaire pour charger les circuits. Réessaie.';
+      return {active:[],nextChange:null};
+    }
   }
   function hightland(){return build({"id":"r10","name":"Hightland","width":6,"points":[[43.3,58.2,0.65],[31.15,53.35,0.65],[24.6,48.45,0.65],[21.25,44.8,0.65],[17.5,37.45,0.65],[15.1,29.25,0.65],[14.95,22,0.65],[17.15,15.5,0.65],[19.75,12.7,0.65],[25,10.7,0.65],[31.35,10.55,0.65],[34.75,11.65,0.65],[37.25,14.45,0.65],[38.45,17.45,0.65],[37.6,21.3,0.65],[35.6,25.25,0.65],[35.6,28.5,0.65],[38.7,32.65,0.65],[42.95,32.75,0.65],[44.5,32,0.65],[46.65,29.35,0.65],[47.75,23.45,0.65],[47.85,14.75,0.65],[50.8,8.9,0.65],[77.8,7.05,0.65],[84.3,20.7,0.65],[85.6,26.6,0.65],[81.5,28.9,0.65],[72.15,30.95,0.65],[71.9,32,0.65],[73.6,35.65,0.65],[82.95,44.3,0.65],[84.2,50.5,0.65],[83,56.4,0.65],[80.65,58.05,0.65],[76,59.5,0.65],[66.8,61,0.65],[62.5,60.95,0.65],[59.2,59.65,0.65],[58.4,58.3,0.65],[59.25,50.25,0.65],[58.7,47.85,0.65],[50.9,47.25,0.65],[50.3,50.5,0.65]],"closed":true});}
   return {finishBarriers,allBarriers,limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};

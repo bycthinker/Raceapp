@@ -80,11 +80,13 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",design:submitted,shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize } = await request.json();
+      const { lapGoal,course="r10",shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize } = await request.json();
       const rated=ranked===true;
       const size=deferred!==true&&bestOf===3?2:[2,3,4].includes(rankedSize)?rankedSize:2;
       if(rated&&(publicRoom!==true||typeof course!=='string'||!(course==='r10'||course.startsWith('officiel-'))))throw new GameError('Les courses classées exigent un salon public et un circuit officiel.',400);
-      let design=submitted;
+      const rotation=await store.rotation();
+      if(!rotation.active.includes(course))throw new GameError('Ce circuit ne fait plus partie de la rotation. Choisis un circuit disponible.',409);
+      let design=null;
       if (typeof course==='string' && course.startsWith('officiel-')) {
         design=await store.official(course);
         if (!design) throw new GameError('Circuit officiel inconnu.');
@@ -168,6 +170,7 @@ export async function api(request, store, user=null) {
           if(!room.rematch||room.rematch.declined!==undefined)throw new GameError('Aucune proposition active.',409);
           room.rematch.declined=you;
         }else{
+          if(!(await store.rotation()).active.includes(room.course))throw new GameError('Ce circuit est sorti de la rotation. Crée un nouveau salon.',409);
           if(room.rematch?.declined!==undefined)throw new GameError('La revanche a été refusée. Crée un autre salon.',409);
           if(!room.rematch)room.rematch={proposer:you,accepted:[]};
           if(!room.rematch.accepted.includes(you))room.rematch.accepted.push(you);

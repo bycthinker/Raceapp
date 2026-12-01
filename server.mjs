@@ -71,6 +71,7 @@ const store={
   },
   get:async code=>JSON.parse((await db.get('SELECT data FROM rooms WHERE code=$1',code))?.data??'null'),
   official:id=>circuits.get(id),
+  rotation:()=>circuits.rotation(),
   update:room=>db.transaction(async tx=>{
     settleSeries(room);
     const prior=JSON.parse((await tx.get('SELECT data FROM rooms WHERE code=$1',room.code))?.data??'null');
@@ -192,7 +193,7 @@ createServer(async (incoming,outgoing) => {
       else if(url.pathname==='/api/friends')response=await friends.route(request,user);
       else if(url.pathname==='/api/push')response=await push.route(request,user);
       else if (url.pathname==='/api/circuits' && request.method==='GET') {
-        response=Response.json({circuits:await circuits.list()},{headers:{'Cache-Control':'no-store'}});
+        response=Response.json(await circuits.rotation(),{headers:{'Cache-Control':'no-store'}});
       } else if (url.pathname.startsWith('/api/account') || url.pathname==='/api/history') {
         const secure=incoming.socket.encrypted || process.env.NODE_ENV==='production' || process.env.RENDER==='true';
         try { response=await profiles.route(request,user,{address:incoming.socket.remoteAddress,secure}); }
