@@ -705,7 +705,7 @@ function refreshNames() {
     color.addEventListener('change',()=>{style.color=color.value;color.style.color=color.value;updateColorChoices();});
     const shape=document.createElement('select');shape.setAttribute('aria-label','Véhicule ou marqueur joueur '+(index+1));
     for(const [value,title] of [['circle','● Boule'],['cross','✚ Croix'],['square','■ Carré'],['triangle','▲ Triangle']])shape.add(new Option(title,value));
-    const prefs=index===0?primaryPrefs:seatProfiles.get(index);if(account&&prefs&&!tutorial){RaceGarage.fillVehicleSelect(shape,prefs.progress?.level??prefs.level??1,style.vehicle||prefs.equipment?.vehicle||'circle');shape.addEventListener('change',()=>{style.vehicle=shape.value;if(RaceGarage.isShape(shape.value))style.shape=shape.value;});}else{RaceGarage.fillVehicleSelect(shape,1,style.shape,true);shape.addEventListener('change',()=>style.shape=shape.value);}
+    const prefs=index===0?primaryPrefs:seatProfiles.get(index);if(account&&prefs&&!tutorial){RaceGarage.fillVehicleSelect(shape,prefs.progress?.level??prefs.level??1,style.vehicle||prefs.equipment?.vehicle||'circle',false,prefs.unlocks??[]);shape.addEventListener('change',()=>{style.vehicle=shape.value;if(RaceGarage.isShape(shape.value))style.shape=shape.value;});}else{RaceGarage.fillVehicleSelect(shape,1,style.shape,true);shape.addEventListener('change',()=>style.shape=shape.value);}
     fields.append(label,field);
     if(!solo&&!ai&&(index>0||!RaceProfile.user)){
       const seatBox=document.createElement('div');seatBox.className='seat-account';

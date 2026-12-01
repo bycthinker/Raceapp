@@ -1,3 +1,4 @@
+import {presenceStatus} from './presence.mjs';
 export async function setupFriends(db){
  await db.exec(`CREATE TABLE IF NOT EXISTS friendships(
  low_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -11,8 +12,8 @@ export async function setupFriends(db){
  const limits=new Map();
  function allow(id){const now=Date.now();if(limits.size>10000)for(const [k,v] of limits)if(v.until<=now)limits.delete(k);let v=limits.get(id);if(!v||v.until<=now){v={count:0,until:now+60000};limits.set(id,v);}return ++v.count<=30;}
  async function list(owner){
-  const rows=await db.all("SELECT f.sender,f.state,a.name AS name FROM friendships f JOIN accounts a ON a.id=CASE WHEN f.low_id=$1 THEN f.high_id ELSE f.low_id END WHERE (f.low_id=$2 OR f.high_id=$3) AND f.state<>'declined' ORDER BY lower(a.name) LIMIT 500",owner,owner,owner);
-  return {friends:rows.filter(r=>r.state==='accepted').map(r=>r.name),incoming:rows.filter(r=>r.state==='pending'&&r.sender!==owner).map(r=>r.name),outgoing:rows.filter(r=>r.state==='pending'&&r.sender===owner).map(r=>r.name)};
+  const rows=await db.all("SELECT f.sender,f.state,a.name AS name,p.seen,p.status AS presence FROM friendships f JOIN accounts a ON a.id=CASE WHEN f.low_id=$1 THEN f.high_id ELSE f.low_id END LEFT JOIN pilot_presence p ON p.owner=a.id WHERE (f.low_id=$2 OR f.high_id=$3) AND f.state<>'declined' ORDER BY lower(a.name) LIMIT 500",owner,owner,owner);
+  return {presence:rows.filter(r=>r.state==='accepted').map(r=>({name:r.name,status:presenceStatus(r.seen,r.presence)})),friends:rows.filter(r=>r.state==='accepted').map(r=>r.name),incoming:rows.filter(r=>r.state==='pending'&&r.sender!==owner).map(r=>r.name),outgoing:rows.filter(r=>r.state==='pending'&&r.sender===owner).map(r=>r.name)};
  }
  return {async route(request,user){
   if(!user)return fail('Connecte-toi pour gérer tes amis.',401);

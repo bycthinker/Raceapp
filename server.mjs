@@ -1,3 +1,5 @@
+import {setupAchievements,addEvent,evaluateAchievements} from './achievements.mjs';
+import {setupPresence} from './presence.mjs';
 import {capacity,settleSeries} from './series.mjs';
 import {setupPush} from './push.mjs';
 import { createServer } from 'node:http';
@@ -18,6 +20,8 @@ await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY R
 const profiles=await accounts(db);
 const garage=await setupGarage(db);
 const friends=await setupFriends(db);
+const achievements=await setupAchievements(db);
+const presence=await setupPresence(db);
 const push=await setupPush(db);
 const invitations=await setupInvitations(db);
 await db.exec('CREATE TABLE IF NOT EXISTS async_members(owner TEXT NOT NULL REFERENCES accounts(id),code TEXT NOT NULL REFERENCES rooms(code),active INTEGER NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(owner,code))');
@@ -79,10 +83,22 @@ const store={
         await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5});
       }
     }
+    if(changed&&room.series?.complete&&!prior?.series?.complete&&room.raceId){
+      for(const [i,p] of room.players.entries()){if(!p.accountId)continue;
+        const series=room.series,source='direct-'+room.raceId;
+        await addEvent(tx,p.accountId,source,'series',{won:series.winner===i,score:series.score[i],other:series.score[1-i],firstLost:series.firstWinner===1-i,reason:series.reason??null});
+        await evaluateAchievements(tx,p.accountId,source);
+      }
+    }
     return changed;
   })
 };
 const files = new Map([
+  ['/achievements.html',['achievements.html','text/html; charset=utf-8']],
+  ['/screen-achievements.mjs',['screen-achievements.mjs','text/javascript']],
+  ['/screen-home.mjs',['screen-home.mjs','text/javascript']],
+  ['/social.css',['social.css','text/css']],
+  ['/presence-client.js',['presence-client.js','text/javascript']],
   ['/garage',['garage.html','text/html; charset=utf-8']],
   ['/garage.html',['garage.html','text/html; charset=utf-8']],
   ['/garage.css',['garage.css','text/css']],
@@ -161,7 +177,9 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/garage')response=await garage.route(request,user);
+      if(url.pathname==='/api/achievements')response=await achievements.route(request,user);
+      else if(url.pathname==='/api/presence')response=await presence.route(request,user);
+      else if(url.pathname==='/api/garage')response=await garage.route(request,user);
       else if(url.pathname==='/api/invitations')response=await invitations.route(request,user);
       else if(url.pathname==='/api/friends')response=await friends.route(request,user);
       else if(url.pathname==='/api/push')response=await push.route(request,user);

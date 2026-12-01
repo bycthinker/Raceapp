@@ -2,7 +2,7 @@ export async function mount(scope){
  const {document,signal}=scope,el=id=>document.getElementById(id);
  await RaceProfile.ready;if(signal.aborted)return;
  const user=RaceProfile.user;
- let equipment={...RaceGarage.defaults},level=1,category='vehicle',busy=false,ready=!user;
+ let equipment={...RaceGarage.defaults},level=1,unlocks=[],category='vehicle',busy=false,ready=!user;
  let color=RacePalette[0][0];const colorSelect=el('garage-color');for(const [hex,label] of RacePalette)colorSelect.add(new Option('● '+label,hex));colorSelect.disabled=!user;el('garage-save-color').disabled=!user;
  colorSelect.onchange=()=>{color=colorSelect.value;render();};el('garage-save-color').onclick=async()=>{try{const data=await RaceProfile.request('/api/garage',{action:'color',color});color=data.color;message('Couleur préférée enregistrée.');render();}catch(e){message(e.message);}};
  const categories={vehicle:'Véhicules / formes',emblem:'Emblèmes',trail:'Traces'};
@@ -22,10 +22,10 @@ export async function mount(scope){
    const tabs=el('garage-tabs');tabs.replaceChildren();
    for(const [k,label] of Object.entries(categories)){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(category===k));b.onclick=()=>{category=k;render();};tabs.append(b);}
    const items=el('garage-items');items.replaceChildren();
-   for(const [id,label,needed] of RaceGarage.catalogue[category]){const k=category,b=document.createElement('button');b.type='button';b.className='garage-item';b.disabled=busy||!ready||needed>level||!user;b.setAttribute('aria-pressed',String(equipment[k]===id));preview(b,k,id);const n=document.createElement('strong');n.textContent=label;const info=document.createElement('small');info.textContent=needed>level?'🔒 Niveau '+needed:equipment[k]===id?'✓ Équipé':'Disponible';b.append(n,info);b.onclick=async()=>{if(busy)return;busy=true;render();try{const data=await RaceProfile.request('/api/garage',{...equipment,[k]:id});if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;message(label+' équipé.');}catch(e){if(!signal.aborted)message(e.message);}finally{busy=false;if(!signal.aborted)render();}};items.append(b);}
+   for(const [id,label,needed,achievement] of RaceGarage.catalogue[category]){const k=category,b=document.createElement('button');b.type='button';b.className='garage-item';b.disabled=busy||!ready||!RaceGarage.available(k,id,level,unlocks)||!user;b.setAttribute('aria-pressed',String(equipment[k]===id));preview(b,k,id);const n=document.createElement('strong');n.textContent=label;const info=document.createElement('small');info.textContent=achievement&&!unlocks.includes(achievement)?'🔒 Succès exclusif':needed>level?'🔒 Niveau '+needed:equipment[k]===id?'✓ Équipé':'Disponible';b.append(n,info);b.onclick=async()=>{if(busy)return;busy=true;render();try{const data=await RaceProfile.request('/api/garage',{...equipment,[k]:id});if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;unlocks=data.unlocks??[];message(label+' équipé.');}catch(e){if(!signal.aborted)message(e.message);}finally{busy=false;if(!signal.aborted)render();}};items.append(b);}
  }
  el('garage-login').hidden=Boolean(user);
  el('garage-level').textContent=user?'Chargement de ta collection…':'Découvre la collection · mode invité';
  render();
- if(user){try{const data=await RaceProfile.request('/api/garage');if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;color=data.color||color;colorSelect.value=color;ready=true;el('garage-level').textContent='Niveau '+level+' · '+data.progress.title+' · '+data.progress.xp+' XP';render();}catch(e){if(!signal.aborted)message(e.message);}}
+ if(user){try{const data=await RaceProfile.request('/api/garage');if(signal.aborted)return;equipment=data.equipment;level=data.progress.level;unlocks=data.unlocks??[];color=data.color||color;colorSelect.value=color;ready=true;el('garage-level').textContent='Niveau '+level+' · '+data.progress.title+' · '+data.progress.xp+' XP';render();}catch(e){if(!signal.aborted)message(e.message);}}
 }

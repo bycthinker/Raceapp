@@ -4,6 +4,7 @@ export function settleSeries(room){
  const s=room.series;if(!s||s.complete||room.state!=='finished'||!room.raceId||s.lastRace===room.raceId)return;
  s.lastRace=room.raceId;s.played++;s.ready=[];
  const winner=room.winners?.length===1?room.winners[0]:null;
+ if(s.played===1)s.firstWinner=winner;
  if(winner!==null)s.score[winner]++;
  const survivor=room.players.findIndex(p=>!p.forfeit);
  if(room.players.some(p=>p.forfeit)){s.complete=true;s.winner=survivor<0?null:survivor;s.reason='forfeit';return;}

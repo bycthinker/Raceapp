@@ -23,7 +23,7 @@ const roomInput = byId('room-code');
 const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>{colorPicker.style.color=colorPicker.value;drawVehiclePreview();};
 if(pilotPrefs?.color)colorPicker.value=pilotPrefs.color;colorPicker.style.color=colorPicker.value;
 const vehiclePicker=byId('pilot-shape');
-RaceGarage.fillVehicleSelect(vehiclePicker,pilotPrefs?.progress.level??1,pilotPrefs?.equipment.vehicle??'circle',!member);
+RaceGarage.fillVehicleSelect(vehiclePicker,pilotPrefs?.progress.level??1,pilotPrefs?.equipment.vehicle??'circle',!member,pilotPrefs?.unlocks??[]);
 function drawVehiclePreview(){const target=byId('entry-vehicle-preview');target.replaceChildren();const node=target.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox','-1.45 -.85 2.9 1.7');node.setAttribute('aria-hidden','true');target.append(node);RaceGarage.car(node,vehiclePicker.value,colorPicker.value);}
 vehiclePicker.onchange=drawVehiclePreview;drawVehiclePreview();
 byId('save-pilot').hidden=!member;byId('save-pilot').onclick=async()=>{if(!pilotPrefs)return;const btn=byId('save-pilot');btn.disabled=true;try{const color=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});pilotPrefs=color;pilotPrefs=await RaceProfile.request('/api/garage',{...color.equipment,vehicle:vehiclePicker.value});byId('pilot-feedback').textContent='Préférences enregistrées.';}catch(e){byId('pilot-feedback').textContent=e.message;}finally{btn.disabled=false;}};

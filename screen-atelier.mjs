@@ -142,7 +142,7 @@ for(const [id,apply] of [['width',v=>{
 }
 $('name').oninput=()=>{draft.name=$('name').value;dirty=true};
 function shelf(){const list=lib.list();$('shelf').replaceChildren(...list.map(d=>new Option(d.name+' · jusqu’au '+new Date(d.expiresAt).toLocaleDateString('fr-BE'),d.id)));$('load').disabled=!list.length}
-function storeDraft(){try{lib.build(draft);lib.save(draft);dirty=false;shelf();$('shelf').value=draft.id;hint('Circuit enregistré pour 7 jours sur cet appareil.');return true}catch(e){hint(e.message);return false}}
+function storeDraft(){try{lib.build(draft);lib.save(draft);if(RaceProfile.user){const design=lib.toFile(draft);void RaceProfile.request('/api/achievements',{action:'design',design}).catch(()=>{});}dirty=false;shelf();$('shelf').value=draft.id;hint('Circuit enregistré pour 7 jours sur cet appareil.');return true}catch(e){hint(e.message);return false}}
 $('save').onclick=storeDraft;
 $('test').onclick=()=>{
   let saved=lib.list().find(d=>d.id===draft.id);

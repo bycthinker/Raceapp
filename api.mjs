@@ -42,7 +42,7 @@ function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
-async function selectEquipment(store,user,vehicle){if(!user)return null;const data=await store.garage(user.id);if(vehicle&& !RaceGarage.available('vehicle',vehicle,data.progress.level))throw new GameError('Véhicule verrouillé ou inconnu.',403);return {...data.equipment,...(vehicle?{vehicle}:{})};}
+async function selectEquipment(store,user,vehicle){if(!user)return null;const data=await store.garage(user.id);if(vehicle&& !RaceGarage.available('vehicle',vehicle,data.progress.level,data.unlocks))throw new GameError('Véhicule verrouillé ou inconnu.',403);return {...data.equipment,...(vehicle?{vehicle}:{})};}
 const turnMs=room=>room.deferred?room.turnHours*3600000:25000;
 function expireDeferred(room,now){
  let changed=false;

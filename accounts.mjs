@@ -1,3 +1,4 @@
+import {recordAchievementRace,achievementReceipt,unlockedAchievements} from './achievements.mjs';
 import './garage-assets.js';
 import {mailReady,sendSecurityEmail} from './mail.mjs';
 import {progression} from './progression.mjs';
@@ -54,7 +55,7 @@ export async function accounts(db) {
     const saved=await tx.run(`INSERT INTO history(owner,race,mode,circuit,result,started) VALUES($1,$2,$3,$4,$5,$6)
     ON CONFLICT(owner,race) DO UPDATE SET result=excluded.result
     WHERE history.result='En cours' AND history.result!=excluded.result`,owner,race,mode,circuit,result,started);
-    if(saved.changes)await xp.award(tx,owner,race,mode,result,details);
+    if(saved.changes){await xp.award(tx,owner,race,mode,result,details);await recordAchievementRace(tx,owner,race,mode,result,details);}
     return saved;
   };
   async function route(request,user,{address,secure}) {
@@ -112,7 +113,7 @@ export async function accounts(db) {
       if(!owner)return fail('Connexion nécessaire.',401);
       const race=new URL(request.url).searchParams.get('race');
       if(!/^(local|direct|async)-[a-f0-9-]{36}$/.test(race||'')||(seat&&!race.startsWith('local-')))return fail('Course invalide.',400);
-      return response({reward:await xp.receipt(owner,race)});
+      return response({reward:await xp.receipt(owner,race),achievements:await achievementReceipt(db,owner,race)});
     }
     if (path==='/api/history') {
       if (request.method==='GET' && !user) return fail('Connecte-toi pour retrouver tes courses.',401);
@@ -172,7 +173,8 @@ export async function accounts(db) {
         });
         const p=await xp.get(id);const equipped=await db.get('SELECT vehicle,emblem,trail FROM garage_equipment WHERE owner=$1',id);
         const pref=await db.get('SELECT color FROM pilot_preferences WHERE owner=$1',id);
-        return response({user:{id,name:existing.name},seat:secret,equipment:RaceGarage.clean(equipped,p.level),level:p.level,color:pref?.color??null});
+        const unlocks=await unlockedAchievements(db,id);
+        return response({user:{id,name:existing.name},seat:secret,equipment:RaceGarage.clean(equipped,p.level,unlocks),unlocks,level:p.level,color:pref?.color??null});
       }
       await db.transaction(async tx=>{
         await tx.run('DELETE FROM sessions WHERE expiry<=$1 OR digest=$2',Date.now(),token ? hash(token) : '');

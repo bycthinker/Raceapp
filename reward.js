@@ -66,12 +66,12 @@ globalThis.RaceReward={
    const blocks=pilots.map(p=>{const el=document.createElement('div');el.className='reward-row';el.textContent=p.name+' · Synchronisation…';section.append(el);return el;});
    const start=Date.now();
    await Promise.all(pilots.map(async(p,i)=>{
-     let reward;
+     let reward,achievements=[];
      while(valid()&&Date.now()-start<10000){
        try{
          if(!online)void RaceHistory.sync();
          const data=await RaceProfile.request('/api/account/reward?race='+encodeURIComponent((online?(race.deferred?'async-':'direct-'):'local-')+race.raceId),undefined,{headers:p.seat?{'X-Race-Seat':p.seat}:{},signal:AbortSignal.timeout(2500)});
-         reward=data.reward;if(reward)break;
+         reward=data.reward;achievements=data.achievements??[];if(reward)break;
        }catch{}
        await new Promise(r=>setTimeout(r,500));
      }
@@ -99,6 +99,7 @@ globalThis.RaceReward={
        const base=value.level===before.level?fraction(before):0,total=fraction(value);
        old.style.width=(base*100)+'%';fill.style.left=(base*100)+'%';fill.style.width=(Math.max(0,total-base)*100)+'%';
      });
+     if(valid()&&achievements.length){const won=document.createElement('div');won.className='achievement-unlock';const heading=document.createElement('strong');heading.textContent='🏆 Succès débloqué'+(achievements.length>1?'s':'');won.append(heading);for(const a of achievements){const line=document.createElement('p');line.textContent=a.name+(a.reward?' · Récompense garage débloquée':'');won.append(line);}el.append(won);}
      if(!p.seat&&RaceProfile.user)RaceProfile.progress=after;
    }));
    return true;
