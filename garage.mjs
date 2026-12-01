@@ -7,7 +7,7 @@ export async function setupGarage(db){
  await db.exec('CREATE TABLE IF NOT EXISTS pilot_preferences(owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, color TEXT NOT NULL)');
  const colors=RacePalette.map(([hex])=>hex);
  async function level(owner){const row=await db.get('SELECT COALESCE(SUM(points),0) AS xp FROM xp_events WHERE owner=$1',owner);return levelInfo(Number(row?.xp??0));}
- async function get(owner){if(!owner)return null;const p=await level(owner);const row=await db.get('SELECT vehicle,emblem,trail FROM garage_equipment WHERE owner=$1',owner);const pref=await db.get('SELECT color FROM pilot_preferences WHERE owner=$1',owner);const unlocks=await unlockedAchievements(db,owner);return {equipment:RaceGarage.clean(row,p.level,unlocks),unlocks,progress:p,color:colors.includes(pref?.color)?pref.color:colors[0]};}
+ async function get(owner){if(!owner)return null;const p=await level(owner);const row=await db.get('SELECT vehicle,emblem,trail FROM garage_equipment WHERE owner=$1',owner);const pref=await db.get('SELECT color FROM pilot_preferences WHERE owner=$1',owner);const unlocks=await unlockedAchievements(db,owner);return {equipment:RaceGarage.clean(row,p.level,unlocks),unlocks,progress:p,colorConfigured:colors.includes(pref?.color),color:colors.includes(pref?.color)?pref.color:colors[0]};}
  const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  return {get,async route(request,user){
    if(!user)return json({error:'Connecte-toi pour équiper ton garage.'},401);

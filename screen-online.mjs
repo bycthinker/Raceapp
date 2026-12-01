@@ -21,12 +21,21 @@ const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
 if(window.RaceView)RaceView.canLeave=()=>deferred||room?.state!=='racing'||confirm('Quitter la course en cours ?');
 const roomInput = byId('room-code');
 const colorPicker=byId('pilot-color');for(const [hex,name] of RacePalette){const option=new Option('● '+name,hex);option.style.color=hex;colorPicker.add(option);}colorPicker.style.color=colorPicker.value;colorPicker.onchange=()=>{colorPicker.style.color=colorPicker.value;drawVehiclePreview();};
-if(pilotPrefs?.color)colorPicker.value=pilotPrefs.color;colorPicker.style.color=colorPicker.value;
+if(pilotPrefs?.color)colorPicker.value=pilotPrefs.color;else if(!member&&RaceGarage.guestColor())colorPicker.value=RaceGarage.guestColor();colorPicker.style.color=colorPicker.value;
 const vehiclePicker=byId('pilot-shape');
 RaceGarage.fillVehicleSelect(vehiclePicker,pilotPrefs?.progress.level??1,pilotPrefs?.equipment.vehicle??'circle',!member,pilotPrefs?.unlocks??[]);
-function drawVehiclePreview(){const target=byId('entry-vehicle-preview');target.replaceChildren();const node=target.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox','-1.45 -.85 2.9 1.7');node.setAttribute('aria-hidden','true');target.append(node);RaceGarage.car(node,vehiclePicker.value,colorPicker.value);}
+function drawVehiclePreview(){RaceGarage.preview(byId('entry-vehicle-preview'),vehiclePicker.value,colorPicker.value);byId('entry-vehicle-name').textContent=RaceGarage.catalogue.vehicle.find(v=>v[0]===vehiclePicker.value)?.[1]||'Marqueur classique';}
 vehiclePicker.onchange=drawVehiclePreview;drawVehiclePreview();
-byId('save-pilot').hidden=!member;byId('save-pilot').onclick=async()=>{if(!pilotPrefs)return;const btn=byId('save-pilot');btn.disabled=true;try{const color=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});pilotPrefs=color;pilotPrefs=await RaceProfile.request('/api/garage',{...color.equipment,vehicle:vehiclePicker.value});byId('pilot-feedback').textContent='Préférences enregistrées.';}catch(e){byId('pilot-feedback').textContent=e.message;}finally{btn.disabled=false;}};
+const firstColor=()=>member?Boolean(pilotPrefs&&!pilotPrefs.colorConfigured):!RaceGarage.guestColor();
+function setupPilotUI(){
+ byId('pilot-name-setting').hidden=Boolean(member);
+ byId('pilot-color-setting').hidden=!firstColor();
+ byId('pilot-shape-setting').hidden=true;
+ byId('save-pilot').hidden=true;
+ byId('entry-pilot').open=!member&&!localStorage.getItem('cq-name');
+ byId('entry-vehicle-name').textContent=RaceGarage.catalogue.vehicle.find(v=>v[0]===vehiclePicker.value)?.[1]||'Marqueur classique';
+}
+setupPilotUI();
 const trackPicker=byId('track');fillCoursePicker(trackPicker);
 trackPicker.addEventListener('change',()=>render());
 roomInput.value = inviteCode.toUpperCase();
@@ -39,11 +48,11 @@ entry.querySelector('[value="create"]').hidden=!member;
 if (!member) {
   for (const selector of ['#track','#lap-goal','label[for="track"]','label[for="lap-goal"]']) entry.querySelector(selector).hidden=true;
   byId('public-setting').hidden=true;
-  roomInput.required=false;byId('tab-create').hidden=true;byId('tab-mine').hidden=true;byId('entry-pilot').open=true;
+  roomInput.required=false;byId('tab-create').hidden=true;byId('tab-mine').hidden=true;byId('entry-pilot').open=!byId('name').value;
 }
 
 let entryTab=inviteCode||!member?'join':'create';
-function switchEntry(tab){entryTab=tab;for(const k of ['create','join','mine']){byId('entry-'+k).hidden=k!==tab;byId('tab-'+k).setAttribute('aria-pressed',String(k===tab));}if(tab==='join')void listRooms();if(tab==='mine')void listMine();}
+function switchEntry(tab){entryTab=tab;for(const k of ['create','join','mine']){byId('entry-'+k).hidden=k!==tab;byId('tab-'+k).setAttribute('aria-pressed',String(k===tab));}document.querySelector('.circuit').hidden=tab!=='create';if(tab==='join')void listRooms();if(tab==='mine')void listMine();}
 for(const tab of ['create','join','mine'])byId('tab-'+tab).onclick=()=>switchEntry(tab);
 function modeUI(){
  byId('online-title').textContent=deferred?'Course en différé':'Course en ligne';
@@ -432,7 +441,7 @@ function pilotMarker(driver,index,active){
   const r=driver === active ? .37 : .29;
   const attrs={fill:pilotColor(index),stroke:'#102029','stroke-width':.09};
   const g=svg('g',{transform:'translate('+driver.x+' '+driver.y+')'});
-  if(driver.equipment?.vehicle&&!RaceGarage.isShape(driver.equipment.vehicle)){const angle=driver.vx||driver.vy?Math.atan2(driver.vy,driver.vx)*180/Math.PI:RaceAtelier.gateView(courseFor(room).start).angle;const car=RaceGarage.car(g,driver.equipment.vehicle,pilotColor(index));car.setAttribute('transform','rotate('+angle+') scale('+(r*.76)+')');svg('circle',{cx:0,cy:0,r:.06,fill:'#fff','pointer-events':'none'},g);return;}
+  if(driver.equipment?.vehicle&&!RaceGarage.isShape(driver.equipment.vehicle)){const angle=driver.vx||driver.vy?Math.atan2(driver.vy,driver.vx)*180/Math.PI:RaceAtelier.gateView(courseFor(room).start).angle;const car=RaceGarage.car(g,driver.equipment.vehicle,pilotColor(index));car.setAttribute('transform','rotate('+angle+') scale('+RaceGarage.raceScale(driver.equipment.vehicle)+')');svg('circle',{cx:0,cy:0,r:.06,fill:'#fff','pointer-events':'none'},g);return;}
   switch(RaceGarage.isShape(driver.equipment?.vehicle)?driver.equipment.vehicle:driver.shape){
     case 'cross': svg('path',{...attrs,d:'M '+(-r/3)+' '+(-r)+' H '+r/3+' V '+(-r/3)+' H '+r+' V '+r/3+' H '+r/3+' V '+r+' H '+(-r/3)+' V '+r/3+' H '+(-r)+' V '+(-r/3)+' H '+(-r/3)+' Z'},g);break;
     case 'square': svg('rect',{...attrs,x:-r,y:-r,width:2*r,height:2*r},g);break;
@@ -846,6 +855,7 @@ function render() {
   byId('forfeit').hidden=room?.state!=='racing'||room.players[room.you]?.forfeit;
   if(room&&!room.deferred)recordRace(room,'En direct',[room.you]);
   entry.hidden = Boolean(room);
+  document.querySelector('.circuit').hidden=!room&&entryTab!=='create';
   game.hidden = !room;
   const racing = room?.state === 'racing';
   document.querySelector('.shell').classList.toggle('playing',racing);
@@ -964,11 +974,13 @@ entry.addEventListener('submit',event => {
   event.preventDefault();
   const name = byId('name').value.trim();
   if(deferred&&!member){notice('Connecte-toi pour jouer en différé.');return;}
-  if (!name) { notice('Entre ton pseudo.'); return; }
+  if (!name) { byId('entry-pilot').open=true;byId('name').focus();notice('Entre ton pseudo.'); return; }
   const joining = !member || event.submitter?.value === 'join' || entryTab==='join';
   const code = roomInput.value.trim().toUpperCase();
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
+    if(member&&firstColor()){pilotPrefs=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});byId('pilot-color-setting').hidden=true;}
+    else if(!member&&firstColor()){RaceGarage.saveGuestColor(colorPicker.value);byId('pilot-color-setting').hidden=true;}
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
     const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value)},key);
     if(!member)localStorage.setItem('cq-name',name);

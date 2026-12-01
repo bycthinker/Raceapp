@@ -22,6 +22,14 @@ globalThis.RaceGarage=(()=>{
   }
   select.value=available('vehicle',value,level,unlocks)&&(!guest||isShape(value))?value:'circle';
  }
+ // Size in grid units; identical geometry of movement regardless of cosmetics.
+ function raceScale(id){return id==='kart'?.44:.39;}
+ function uniquePilotColors(requested,palette){const used=new Set();return requested.map(color=>{const next=palette.includes(color)&&!used.has(color)?color:palette.find(v=>!used.has(v));used.add(next);return next;});}
+ function guestColor(){try{const color=localStorage.getItem('raceapp:guest-color');return RacePalette.some(([v])=>v===color)?color:null;}catch{return null;}}
+ function saveGuestColor(color){try{if(RacePalette.some(([v])=>v===color))localStorage.setItem('raceapp:guest-color',color);}catch{}}
+ function preview(target,id,color){
+  target.replaceChildren();const node=element(target,'svg',{viewBox:'-1.45 -.85 2.9 1.7','aria-hidden':'true'});car(node,id,color);return node;
+ }
  function car(parent,id,color='#d1f895'){
   const g=element(parent,'g'),rect=(x,y,w,h,fill,rx=.10)=>element(g,'rect',{x,y,width:w,height:h,rx,fill,stroke:'#101b18','stroke-width':.05}),path=(d,fill)=>element(g,'path',{d,fill,stroke:'#111c1b','stroke-width':.055,'stroke-linejoin':'round'});
   if(isShape(id)){
@@ -33,7 +41,7 @@ globalThis.RaceGarage=(()=>{
    return g;
   }
   const wheels=(x1,x2,y,w,h)=>{for(const x of [x1,x2])for(const side of [-1,1])rect(x,side*y-h/2,w,h,'#10181b',.08);};
-  if(id==='kart'){wheels(-.65,.43,.48,.38,.28);rect(-.69,-.38,1.42,.76,color,.16);rect(-.18,-.27,.55,.54,'#243b36',.18);rect(.57,-.52,.23,1.04,color,.05);}
+  if(id==='kart'){wheels(-.81,.42,.55,.42,.33);rect(-.8,-.43,1.62,.86,color,.16);rect(-.22,-.31,.61,.62,'#243b36',.18);rect(.65,-.61,.24,1.22,color,.05);}
   else if(id==='gt'||id==='champion-gt'){wheels(-.9,.53,.49,.39,.25);path('M-1.1 -.32 L-.87 -.58 H.78 L1.15 -.32V.32L.78 .58H-.87L-1.1 .32Z',color);path('M-.42 -.43 H.24 L.55 -.28V.28L.24 .43H-.42Z','#263e39');rect(-.99,-.61,.16,1.22,color,.03);if(id==='champion-gt'){rect(-.88,-.09,1.76,.18,'#f5bf63',.02);rect(-.99,-.61,.16,1.22,'#f5bf63',.03);}}
   else if(id==='rally'){wheels(-.92,.47,.52,.45,.28);rect(-1.04,-.58,2.1,1.16,color,.16);rect(-.24,-.43,.67,.86,'#263e39');rect(-.91,-.44,.38,.88,'#d7e3dd');rect(.82,-.47,.12,.94,'#f8eab9');}
   else if(id==='prototype'){wheels(-.9,.52,.52,.45,.25);path('M-1.17 -.62H-.56L-.23 -.31 .17 -.31 .57 -.59H1.05L1.23 -.35V.35L1.05 .59H.57L.17 .31H-.23L-.56 .62H-1.17Z',color);path('M-.5 -.18 Q.22 -.31 .58 0 Q.22 .31 -.5 .18Z','#203936');rect(-1.19,-.67,.17,1.34,color,.04);}
@@ -51,5 +59,5 @@ globalThis.RaceGarage=(()=>{
   if(id==='pulse')element(parent,'polyline',{...attrs,stroke:'#fff','stroke-width':width*.56,'stroke-dasharray':'.55 1.65',class:'garage-neon-flow',opacity:.83});
   return core;
  }
- return {catalogue,defaults,available,clean,isShape,fillVehicleSelect,car,emblem,icon,trail,element};
+ return {catalogue,defaults,available,clean,isShape,fillVehicleSelect,raceScale,uniquePilotColors,guestColor,saveGuestColor,preview,car,emblem,icon,trail,element};
 })();

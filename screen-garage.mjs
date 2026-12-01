@@ -3,8 +3,8 @@ export async function mount(scope){
  await RaceProfile.ready;if(signal.aborted)return;
  const user=RaceProfile.user;
  let equipment={...RaceGarage.defaults},level=1,unlocks=[],category='vehicle',busy=false,ready=!user;
- let color=RacePalette[0][0];const colorSelect=el('garage-color');for(const [hex,label] of RacePalette)colorSelect.add(new Option('● '+label,hex));colorSelect.disabled=!user;el('garage-save-color').disabled=!user;
- colorSelect.onchange=()=>{color=colorSelect.value;render();};el('garage-save-color').onclick=async()=>{try{const data=await RaceProfile.request('/api/garage',{action:'color',color});color=data.color;message('Couleur préférée enregistrée.');render();}catch(e){message(e.message);}};
+ let color=(!user&&RaceGarage.guestColor())||RacePalette[0][0];const colorSelect=el('garage-color');for(const [hex,label] of RacePalette)colorSelect.add(new Option('● '+label,hex));colorSelect.value=color;
+ colorSelect.onchange=()=>{color=colorSelect.value;render();};el('garage-save-color').onclick=async()=>{try{if(!user){RaceGarage.saveGuestColor(color);message('Couleur enregistrée sur cet appareil.');render();return;}const data=await RaceProfile.request('/api/garage',{action:'color',color});color=data.color;message('Couleur préférée enregistrée.');render();}catch(e){message(e.message);}};
  const categories={vehicle:'Véhicules / formes',emblem:'Emblèmes',trail:'Traces'};
  const message=t=>el('garage-status').textContent=t;
  function svg(parent,viewBox){const node=parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg','svg');node.setAttribute('viewBox',viewBox);node.setAttribute('aria-hidden','true');parent.append(node);return node;}
