@@ -124,3 +124,6 @@ Garage accessible depuis le menu et le compte. 6 véhicules, 8 emblèmes, 4 trac
 
 ## 0.9.12.1 — salons, préférences et meilleur des 3
 Écran multijoueur séparé en Créer, Salons et Mes parties. Préférences repliables; couleur favorite persistante par compte; véhicules disponibles selon niveau, sélection ponctuelle au salon ou sauvegarde dans le garage. Le serveur valide les véhicules. Meilleur des 3 en duel direct: 2 victoires ou meilleur score après 3 courses; égalités sans point, série nulle possible, forfait ou abandon de série attribue la série à l'autre pilote. Les pilotes confirment entre les courses, premier départ alterné. XP par course, aucun bonus de série. Mes parties directes: dernière salle de cet appareil, différé: liste existante. Pas de nouveau paiement.
+
+## 0.9.12.2 — sélecteur unifié
+Les quatre marqueurs classiques (boule, croix, carré, triangle) sont gratuits dès le niveau 1 et font partie de la collection des véhicules. Un seul choix, réparti en deux groupes Formes classiques / Voitures du garage, en ligne et en local. Équipables et persistants dans le garage, indépendants de la couleur, de l’emblème et de la trace. Les invités gardent les quatre formes. Les marqueurs classiques conservent le replay Formule historique. Les voitures précédemment équipées restent sélectionnées. Aucun changement de règles.

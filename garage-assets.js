@@ -1,7 +1,9 @@
 // Cosmetic catalogue and replaceable vector placeholders. No gameplay state.
 globalThis.RaceGarage=(()=>{
+ const shapes=[['circle','● Boule',1],['cross','✚ Croix',1],['square','■ Carré',1],['triangle','▲ Triangle',1]];
+ const isShape=id=>shapes.some(x=>x[0]===id);
  const catalogue={
- vehicle:[['formula','Formule',1],['gt','GT',5],['kart','Kart',10],['rally','Rallye',15],['prototype','Prototype',20],['retro','Rétro',30]],
+ vehicle:[...shapes,['formula','Formule',1],['gt','GT',5],['kart','Kart',10],['rally','Rallye',15],['prototype','Prototype',20],['retro','Rétro',30]],
  emblem:[['star','Étoile',1],['bolt','Éclair',3],['flag','Drapeau',5],['helmet','Casque',10],['flame','Flamme',15],['wheel','Volant',20],['trophy','Coupe',30],['crown','Couronne',50]],
  trail:[['classic','Classique',1],['dotted','Pointillée',5],['neon','Néon',10],['pulse','Néon animé',20]]
  };
@@ -10,8 +12,26 @@ globalThis.RaceGarage=(()=>{
  const clean=(value={},level=1)=>Object.fromEntries(Object.keys(defaults).map(k=>[k,available(k,value?.[k],level)?value[k]:defaults[k]]));
  const symbols={star:'M0 -10 L3 -3 10 -3 5 2 7 9 0 5 -7 9 -5 2 -10 -3 -3 -3Z',bolt:'M2 -11 L-8 2 H-1 L-3 11 9 -3 H2Z',flag:'M-8 11V-10 H9 L5 -4 9 2 H-5V11Z',helmet:'M-10 2 A10 10 0 0 1 10 2 V5 H2 L-2 10H-9Z',flame:'M0 -11 C9 -5 12 3 6 9 Q0 13 -7 8 Q-12 1 -4 -6 Q-5 3 0 1Z',wheel:'M0 -10 A10 10 0 1 1 0 10 A10 10 0 1 1 0 -10 M0 -6 A6 6 0 1 0 0 6 A6 6 0 1 0 0 -6 M-7 -1H7V2H2V8H-2V2H-7Z',trophy:'M-6 -10H6V-7H11V0L5 4 2 5V8H6V11H-6V8H-2V5L-5 4 -11 0V-7H-6Z',crown:'M-11 -7L-6 -1 0 -10 6 -1 11 -7 8 8H-8Z'};
  const element=(parent,tag,attrs={})=>{const el=parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);parent.append(el);return el;};
+ function fillVehicleSelect(select,level=1,value='circle',guest=false){
+  select.replaceChildren();
+  for(const [label,items] of [['Formes classiques',shapes],['Voitures du garage',catalogue.vehicle.filter(x=>!isShape(x[0]))]]){
+   if(guest&&label==='Voitures du garage')continue;
+   const group=select.ownerDocument.createElement('optgroup');group.label=label;
+   for(const [id,title,needed] of items){const option=select.ownerDocument.createElement('option');option.value=id;option.textContent=title+(needed>level?' · 🔒 Niv. '+needed:'');option.disabled=needed>level;group.append(option);}
+   select.append(group);
+  }
+  select.value=available('vehicle',value,level)&&(!guest||isShape(value))?value:'circle';
+ }
  function car(parent,id,color='#d1f895'){
   const g=element(parent,'g'),rect=(x,y,w,h,fill,rx=.10)=>element(g,'rect',{x,y,width:w,height:h,rx,fill,stroke:'#101b18','stroke-width':.05}),path=(d,fill)=>element(g,'path',{d,fill,stroke:'#111c1b','stroke-width':.055,'stroke-linejoin':'round'});
+  if(isShape(id)){
+   const a={fill:color,stroke:'#101b18','stroke-width':.065};
+   if(id==='circle')element(g,'circle',{...a,cx:0,cy:0,r:.57});
+   else if(id==='square')element(g,'rect',{...a,x:-.54,y:-.54,width:1.08,height:1.08});
+   else if(id==='triangle')element(g,'path',{...a,d:'M0 -.63 L.6 .54 H-.6 Z'});
+   else element(g,'path',{...a,d:'M-.19 -.59 H.19 V-.19 H.59 V.19 H.19 V.59 H-.19 V.19 H-.59 V-.19 H-.19 Z'});
+   return g;
+  }
   const wheels=(x1,x2,y,w,h)=>{for(const x of [x1,x2])for(const side of [-1,1])rect(x,side*y-h/2,w,h,'#10181b',.08);};
   if(id==='kart'){wheels(-.65,.43,.48,.38,.28);rect(-.69,-.38,1.42,.76,color,.16);rect(-.18,-.27,.55,.54,'#243b36',.18);rect(.57,-.52,.23,1.04,color,.05);}
   else if(id==='gt'){wheels(-.9,.53,.49,.39,.25);path('M-1.1 -.32 L-.87 -.58 H.78 L1.15 -.32V.32L.78 .58H-.87L-1.1 .32Z',color);path('M-.42 -.43 H.24 L.55 -.28V.28L.24 .43H-.42Z','#263e39');rect(-.99,-.61,.16,1.22,color,.03);}
@@ -30,5 +50,5 @@ globalThis.RaceGarage=(()=>{
   if(id==='pulse')element(parent,'polyline',{...attrs,stroke:'#fff','stroke-width':width*.56,'stroke-dasharray':'.55 1.65',class:'garage-neon-flow',opacity:.83});
   return core;
  }
- return {catalogue,defaults,available,clean,car,emblem,icon,trail,element};
+ return {catalogue,defaults,available,clean,isShape,fillVehicleSelect,car,emblem,icon,trail,element};
 })();
