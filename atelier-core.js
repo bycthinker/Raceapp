@@ -228,6 +228,28 @@ globalThis.RaceAtelier=(()=>{
     const t=cross(q,s)/den,u=cross(q,r)/den;
     return t>=-1e-8&&t<=1+1e-8&&u>=-1e-8&&u<=1+1e-8;
   }
+  // Extend the start/finish line from each road bank into the runoff only.
+  // Stop at the first return to asphalt, or the end of the accessible runoff.
+  function finishBarriers(course){
+    if(course.finishWalls===false||course.start!==course.finish)return [];
+    const {x1,y1,x2,y2}=gateView(course.finish).stripe();
+    const a=[x1,y1],b=[x2,y2],len=dist(a,b);if(len<1e-8)return [];
+    const unit=sub(b,a).map(v=>v/len);
+    const result=[];
+    for(const [origin,sign] of [[a,-1],[b,1]]){
+      const outward=unit.map(v=>v*sign);
+      let end=origin;
+      for(let i=1;i<=200;i++){
+        const q=along(origin,outward,i/20),d=roadDistance(course,q);
+        if(d>2+1e-7){end=q;break;}
+        if(d<1e-6)break;
+        end=q;
+      }
+      if(dist(origin,end)>.01)result.push([origin,end]);
+    }
+    return result;
+  }
+  function allBarriers(course){return [...(course.barriers||[]),...(course.finishBarriers||[])];}
   function limitMove(course,p,x,y){
     const a=[p.x,p.y],b=[x,y],dx=x-p.x,dy=y-p.y;
     const n=Math.max(Math.abs(dx),Math.abs(dy))*12;
@@ -236,7 +258,7 @@ globalThis.RaceAtelier=(()=>{
     let last=a;
     for(let i=1;i<=n;i++){
       const q=mix(a,b,i/n);
-      if(roadDistance(course,q)>Math.max(2,initial)+1e-7||(course.barriers||[]).some(([c,d])=>wallHit(last,q,c,d))){
+      if(roadDistance(course,q)>Math.max(2,initial)+1e-7||allBarriers(course).some(([c,d])=>wallHit(last,q,c,d)&&pointSegment(last,c,d)>1e-8)){
         // Stop at a grid intersection on the actual trajectory, never beyond the obstacle.
         let safe=a;
         const gcd=(a,b)=>b?gcd(b,a%b):a;
@@ -281,8 +303,10 @@ globalThis.RaceAtelier=(()=>{
     const {finish,nodes}=section;
     const barriers=d.barriers??[];
     if(!Array.isArray(barriers)||barriers.length>40||barriers.some(b=>!Array.isArray(b)||b.length!==2||b.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>200))||dist(b[0],b[1])<.25))fail('Barrière invalide (40 maximum).');
+    if(d.finishWalls!==undefined&&typeof d.finishWalls!=='boolean')fail('Option de protection de départ invalide.');
     const gates=makeCheckpoints(nodes,section.boundaries);
-    return {...section,barriers,...gates,id:d.id,name:d.name.trim(),start:finish,width:Math.ceil(Math.max(...outer.map(p=>p[0])))+2,height:Math.ceil(Math.max(...outer.map(p=>p[1])))+2,kerbs:[[],[]],lapMarkers:[interiorMarker(hole)],winding:Math.sign(area(r))};
+    const course={...section,barriers,finishWalls:d.finishWalls!==false,...gates,id:d.id,name:d.name.trim(),start:finish,width:Math.ceil(Math.max(...outer.map(p=>p[0])))+2,height:Math.ceil(Math.max(...outer.map(p=>p[1])))+2,kerbs:[[],[]],lapMarkers:[interiorMarker(hole)],winding:Math.sign(area(r))};
+    course.finishBarriers=finishBarriers(course);return course;
   }
   // Sur iPad les contacts natifs restent associés au document, même quand la
   // grille SVG remplace ses éléments ou que Safari annule un PointerEvent.
@@ -353,7 +377,7 @@ globalThis.RaceAtelier=(()=>{
     if (!personalId(d?.id) || d.closed!==true)fail('Ferme la boucle avant d’exporter le circuit.');
     if(d.reverse!==undefined && typeof d.reverse!=='boolean')fail('Sens de course invalide.');
     const design={id:d.id,name:d.name,width:d.width,points:d.points,closed:true};
-    for(const k of ['widths','finishPoint','reverse','barriers'])if(d[k]!==undefined)design[k]=d[k];
+    for(const k of ['widths','finishPoint','reverse','barriers','finishWalls'])if(d[k]!==undefined)design[k]=d[k];
     build(design);
     return design;
   }
@@ -391,5 +415,5 @@ globalThis.RaceAtelier=(()=>{
     } catch {}
   }
   function hightland(){return build({"id":"r10","name":"Hightland","width":6,"points":[[43.3,58.2,0.65],[31.15,53.35,0.65],[24.6,48.45,0.65],[21.25,44.8,0.65],[17.5,37.45,0.65],[15.1,29.25,0.65],[14.95,22,0.65],[17.15,15.5,0.65],[19.75,12.7,0.65],[25,10.7,0.65],[31.35,10.55,0.65],[34.75,11.65,0.65],[37.25,14.45,0.65],[38.45,17.45,0.65],[37.6,21.3,0.65],[35.6,25.25,0.65],[35.6,28.5,0.65],[38.7,32.65,0.65],[42.95,32.75,0.65],[44.5,32,0.65],[46.65,29.35,0.65],[47.75,23.45,0.65],[47.85,14.75,0.65],[50.8,8.9,0.65],[77.8,7.05,0.65],[84.3,20.7,0.65],[85.6,26.6,0.65],[81.5,28.9,0.65],[72.15,30.95,0.65],[71.9,32,0.65],[73.6,35.65,0.65],[82.95,44.3,0.65],[84.2,50.5,0.65],[83,56.4,0.65],[80.65,58.05,0.65],[76,59.5,0.65],[66.8,61,0.65],[62.5,60.95,0.65],[59.2,59.65,0.65],[58.4,58.3,0.65],[59.25,50.25,0.65],[58.7,47.85,0.65],[50.9,47.25,0.65],[50.3,50.5,0.65]],"closed":true});}
-  return {limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
+  return {finishBarriers,allBarriers,limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
 })();

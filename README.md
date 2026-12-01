@@ -109,3 +109,6 @@ Direct : 25 s par coup. Deux sorties tolérées; à partir de la troisième, dé
 
 ## 0.9.10 — sécurité des circuits
 Dégagement automatique de 2 cases (distance euclidienne au bord de piste), contrôle du segment entier et arrêt à la dernière intersection accessible en cas de mur. Barrières manuelles dans l’atelier par deux points, conservées dans le JSON. Checkpoints orientés répartis sur la longueur du tracé pour Hightland et circuits créés, obligatoires dans l’ordre en plus du contrôle de boucle. Les circuits déjà exportés restent lisibles. Vérifier les trajectoires réelles, les passages étroits et les checkpoints avant compétition officielle.
+
+## 0.9.10.1 — barrières de départ/arrivée
+Sur les circuits construits dans l’atelier (dont Hightland), deux prolongements de la ligne de départ/arrivée sont générés hors chaussée jusqu’à la limite du dégagement, par défaut. Option dans l’atelier et export JSON, barrières manuelles indépendantes. Les checkpoints étroits des circuits fermés restent des repères de progression, mais ne sont plus obligatoires pour valider un tour; la validation d’enroulement du tracé reste active. Les circuits point-à-point conservent leurs passages obligatoires. Les passages rapprochés peuvent nécessiter des barrières manuelles supplémentaires.

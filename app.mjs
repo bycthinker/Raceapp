@@ -361,7 +361,7 @@ function drawSurface(course, target = board) {
   svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
   svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
   svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
-  for(const [a,b] of course.barriers||[]){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.35,'stroke-linecap':'round'},target);}
+  for(const [a,b] of RaceAtelier.allBarriers(course)){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.35,'stroke-linecap':'round'},target);}
   if (boundaries.length !== 2) return;
 
   const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);
@@ -425,7 +425,7 @@ function draw(active, choices) {
       svg('line',{...endpoints,stroke:color,'stroke-dasharray':'.54 .24','stroke-width':.25});
     }
   }
-  const checkpoint = active && course.checkpoints[active.checkpoint ?? 0];
+  const checkpoint = !course.lapMarkers && active && course.checkpoints[active.checkpoint ?? 0];
   if (checkpoint) {
     const {axis,at,min,max} = checkpoint;
     const endpoints=checkpoint.ends?RaceAtelier.gateView(checkpoint).stripe():axis==='x'?{x1:at,x2:at,y1:min,y2:max}:{x1:min,x2:max,y1:at,y2:at};

@@ -24,7 +24,7 @@ function redraw(){
   if(mode==='edit'&&closed)draft.points.forEach(([cx,cy],i)=>svg('circle',{cx,cy,r:selected===i?.55:.38,fill:selected===i?'#fa9c37':'#f5ffcd',stroke:'#193f36','stroke-width':.12}));
   if(closed){
     try{
-      const {boundaries,finish}=lib.build(draft,true);
+      const {boundaries,finish,finishBarriers}=lib.build(draft,true);
       layer.replaceChildren();
       svg('path',{d:boundaries.map(b=>path(b,true)).join(' '),fill:'#385d51','fill-rule':'evenodd',stroke:'#173e34','stroke-width':'.13'});
       svg('path',{d,fill:'none',stroke:'#d1dfbc','stroke-width':.11,'stroke-dasharray':'.48 .48'});
@@ -32,6 +32,7 @@ function redraw(){
         const a=draft.points[segment],b=draft.points[(segment+1)%draft.points.length];
         svg('path',{d:path([a,b],false),stroke:'#f4ba65','stroke-width':'.32',fill:'none','stroke-dasharray':'.55 .32'});
       }
+      for(const [a,b] of finishBarriers||[])svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.42,'stroke-linecap':'round'});
       if(finish){
         const view=lib.gateView(finish),ends=view.stripe();
         svg('line',{...ends,stroke:'#162322','stroke-width':'.6'});
@@ -46,6 +47,7 @@ function redraw(){
   if(pts.length&&!closed)svg('circle',{cx:pts[0][0],cy:pts[0][1],r:.65,fill:'#f5ad48'});
   for(const [a,b] of draft.barriers||[])svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.42,'stroke-linecap':'round'});
   if(mode==='wall'&&wallStart)svg('circle',{cx:wallStart[0],cy:wallStart[1],r:.4,fill:'#ef9571'});
+  $('finish-walls').checked=draft.finishWalls!==false;$('finish-walls').disabled=!closed;
   $('wall').disabled=!closed;$('wall').setAttribute('aria-pressed',mode==='wall');$('wall-clear').disabled=!(draft.barriers||[]).length;
   $('pen').setAttribute('aria-pressed',mode==='pen');$('edit').setAttribute('aria-pressed',mode==='edit');
   $('undo').disabled=!history.length;$('close').disabled=closed||draft.points.length<3;
@@ -177,6 +179,7 @@ $('import').onchange=async event=>{
 $('load').onclick=()=>{const d=lib.list().find(v=>v.id===$('shelf').value);if(d)openDraft(d);else{shelf();hint('Ce circuit personnel a expiré. Tu peux rouvrir sa copie JSON.')}};
 $('fresh').onclick=()=>openDraft(fresh());
 $('pen').onclick=()=>hint('Maintiens le clic pour tracer la piste.');$('edit').onclick=()=>{mode='edit';redraw();hint('Clique sur un point pour modifier un virage ou entre deux points pour régler la largeur du segment.')};
+$('finish-walls').onchange=()=>{mark();draft.finishWalls=$('finish-walls').checked;redraw();hint(draft.finishWalls?'Protection de la ligne d’arrivée activée.':'Protection de la ligne d’arrivée désactivée.');};
 $('wall').onclick=()=>{mode='wall';wallStart=null;selected=segment=-1;redraw();hint('Touche les deux extrémités de la barrière (hors de la chaussée de préférence).');};
 $('wall-clear').onclick=()=>{if(!(draft.barriers||[]).length)return;mark();draft.barriers=[];wallStart=null;redraw();};
 $('finish').onclick=()=>{mode='finish';selected=segment=-1;redraw();hint('Clique sur le tracé à l’endroit où placer la ligne de départ et d’arrivée.')};

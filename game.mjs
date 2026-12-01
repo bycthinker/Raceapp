@@ -338,7 +338,7 @@ function countProgress(room, player, move, course) {
   while(next<course.checkpoints.length&&crossing(player,move,course.checkpoints[next]))player.checkpoint=++next;
   const crossingLine = crossing(player,move,course.finish);
   if (!crossingLine) return;
-  const complete=(player.checkpoint??0)>=course.checkpoints.length&&(!course.lapMarkers||completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding));
+  const complete=course.lapMarkers?completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding):(player.checkpoint??0)>=course.checkpoints.length;
   if (complete) {
     player.checkpoint = 0;
     player.laps = (player.laps ?? 0)+1;
