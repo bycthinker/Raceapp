@@ -715,7 +715,9 @@ function pickAiMove(state){
   const p=state.players[state.turn], legal=options(state).filter(m=>!m.blocked);
   if(!legal.length)return undefined;
   aiProgress=roadPosition(p.x,p.y,aiProgress)?.position??aiProgress;
-  const level=byId('ai-level')?.value || 'normal';
+  const selectedLevel=byId('ai-level')?.value || 'normal';
+  // Swap the complete normal/hard calculation, not the selected difficulty or XP.
+  const level=selectedLevel==='normal'?'hard':selectedLevel==='hard'?'normal':selectedLevel;
   const tactical=level==='hard'||level==='expert';
   const depthLimit=level==='easy'?2:level==='normal'?5:level==='hard'?6:8;
   const width=level==='easy'?5:level==='normal'?12:level==='hard'?8:12;

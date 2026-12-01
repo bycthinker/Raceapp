@@ -133,3 +133,6 @@ Les quatre marqueurs classiques (boule, croix, carré, triangle) sont gratuits d
 
 ## 0.9.14 — lancement simplifié
 Solo/IA/direct/différé: résumé visuel du véhicule, préférences du compte uniquement via garage, choix initial de couleur enregistré avant la première course (invité: appareil). Invités sur même écran conservent leurs réglages locaux repliés et comptes secondaires leurs équipements. IA Rookie/Amateur/Pro/Expert, couleur automatique distincte, algorithmes inchangés. Aperçu du circuit visible à la création, masqué dans les listes de salons. Liens vers même écran supprimés du direct. Longueur des voitures ~0,9–0,96 case et kart ~0,8 case, sans effet sur la logique. Aucun verrou payant actif pendant la bêta; Elo reporté à la prochaine version.
+
+## 0.9.14.1 — équilibrage IA
+Inversion des modes de calcul Normal et Difficile, sans changer les intitulés, les XP, Facile ou Expert.
