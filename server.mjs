@@ -66,7 +66,7 @@ const store={
       for(const [i,p] of room.players.entries()){
         if(!p.accountId)continue;
         const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
-        await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit});
+        await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5});
       }
     }
     return changed;

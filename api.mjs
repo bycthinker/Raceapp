@@ -40,7 +40,7 @@ function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,...appearance(driver.shape,driver.color)};
 }
 
-const turnMs=room=>room.deferred?room.turnHours*3600000:15000;
+const turnMs=room=>room.deferred?room.turnHours*3600000:25000;
 function expireDeferred(room,now){
  let changed=false;
  for(let i=0;i<16&&room.state==='racing'&&now>=room.deadline;i++){
@@ -103,14 +103,9 @@ export async function api(request, store, user=null) {
     if(room.deferred&&!user)throw new GameError('Un compte est nécessaire pour jouer en différé.',401);
     if(room.deferred){room=await settle(room,store);if(!room)throw new GameError('Salle introuvable.',404);}
     if (!room.deferred && room.state === 'racing' && Date.now() >= room.deadline) {
-      const missed = 1 + Math.floor((Date.now()-room.deadline)/15000);
-      advanceTurn(room);
-      if(room.state === 'racing'){
-        const active=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
-        const pos=active.indexOf(room.turn)+missed-1;
-        room.round+=Math.floor(pos/active.length);room.turn=active[pos%active.length];
+      for(let i=0;i<128&&room.state==='racing'&&Date.now()>=room.deadline;i++){
+        advanceTurn(room);room.deadline+=turnMs(room);
       }
-      room.deadline += missed*15000;
       room.revision++;
       if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
     }
@@ -154,7 +149,7 @@ export async function api(request, store, user=null) {
         room.players = room.players.filter(p=>!p.forfeit).map((driver,index) => resetDriver(driver,index,room));
         if(room.players.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
         uniqueColors(room);
-        Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null});
+        Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null});
       } else {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);
         const driver=room.players[you];

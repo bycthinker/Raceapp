@@ -41,13 +41,13 @@ globalThis.RaceReward={
    }else if(own&&!own.player.forfeit){
      const badge=document.createElement('div');badge.className='finish-rank';badge.style.color=colors[own.rank-1]||colors[3];badge.textContent=own.rank===1?'1er':own.rank+'e';container.append(badge);
    }
-   const h=document.createElement('h2');h.textContent=own?.player.forfeit?'FORFAIT':winner?'VICTOIRE !':own&&winners.includes(own.index)&&tied?'ÉGALITÉ':own?'COURSE TERMINÉE':tied?'ÉGALITÉ':'CLASSEMENT FINAL';container.append(h);
+   const h=document.createElement('h2');h.textContent=own?.player.forfeit?'FORFAIT':(own?.player.exits??0)>=3?'DÉCLASSÉ':winner?'VICTOIRE !':own&&winners.includes(own.index)&&tied?'ÉGALITÉ':own?'COURSE TERMINÉE':tied?'ÉGALITÉ':'CLASSEMENT FINAL';container.append(h);
    const list=document.createElement('div');list.className='finish-ranking';
    for(const p of positions){
      const row=document.createElement('div');row.className='finish-ranking-row';if(p.index===perspective)row.classList.add('own');
      const badge=document.createElement('strong');badge.style.color=colors[p.rank-1]||colors[3];badge.textContent=p.player.forfeit?'—':p.rank===1?'1er':p.rank+'e';
      const name=document.createElement('span');name.textContent=p.player.name+(p.index===perspective?' · Toi':'');
-     const result=document.createElement('small');result.textContent=p.player.forfeit?'Forfait':winners.includes(p.index)?tied?'Égalité':'Vainqueur':'';
+     const result=document.createElement('small');result.textContent=p.player.forfeit?'Forfait':(p.player.exits??0)>=3?'Déclassé · '+p.player.exits+' sorties':winners.includes(p.index)?(tied?'Égalité':'Vainqueur')+' · '+(p.player.exits??0)+' sortie(s)':(p.player.exits??0)+' sortie(s)';
      row.append(badge,name,result);list.append(row);
    }
    container.append(list);

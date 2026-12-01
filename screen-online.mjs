@@ -38,7 +38,7 @@ function modeUI(){
  byId('online-title').textContent=deferred?'Course en différé':'Course en ligne';
  byId('async-settings').hidden=!deferred||!member;
  byId('my-async').hidden=!deferred||!member;
- byId('online-rule').textContent=deferred?'2 à 4 pilotes · Chaque coup est sauvegardé.':'2 à 4 joueurs · 15 secondes par déplacement';
+ byId('online-rule').textContent=deferred?'2 à 4 pilotes · Chaque coup est sauvegardé.':'2 à 4 joueurs · 25 secondes par déplacement';
  if(deferred&&!member){byId('online-profile').textContent='Connecte-toi pour jouer en différé.';entry.querySelector('[value="join"]').hidden=true;byId('public-browser').hidden=true;}
  else {entry.querySelector('[value="join"]').hidden=false;byId('public-browser').hidden=false;}
 }
@@ -867,11 +867,12 @@ function render() {
     const marker = document.createElement('i');
     marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
-    name.textContent = player.name+(player.forfeit?' · Forfait':'');
+    name.textContent = player.name+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
     const speed = document.createElement('span');
     speed.textContent = room.state === 'lobby' ? (index === room.host ? 'Hôte' : player.member?'Pilote':'Invité') :
       'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));
     if (room.lapGoal) speed.textContent = `${player.laps}/${room.lapGoal} tours · ${speed.textContent}`;
+    if(room.state!=='lobby'){const n=player.exits??(player.hadExit?1:0);speed.textContent+=' · '+n+' sortie'+(n===1?'':'s');if(n>=2)row.classList.add(n>=3?'driver-disqualified':'driver-warning');}
     if (rank) {
       const position = document.createElement('strong');
       position.className = 'position';
@@ -913,7 +914,8 @@ function render() {
     const names = room.winners.map(index => room.players[index].name).join(' et ');
     status.textContent = room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
     const distance = Math.round((room.players[room.winners[0]]?.finish??0)*100)/100;
-    hint.textContent = room.byForfeit?'Victoire par forfait.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
+    if(!room.winners.length)status.textContent='Course terminée · Aucun vainqueur classé';
+    hint.textContent = !room.winners.length?'Tous les pilotes restants sont déclassés.':room.byForfeit?'Victoire par forfait · '+(Math.round((room.forfeitProgress??0)*100))+' % parcourus.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
     if (!room.players.some(p=>p.forfeit) && room.you === room.host) showButton('Rejouer','restart');
   } else {
     status.textContent = 'Au tour de '+active.name;
@@ -924,6 +926,7 @@ function render() {
         selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
         active.recovery ? `Retour en première · ${active.recovery} déplacement(s) d’une case.` :
         !inside(active.x,active.y,course) ? 'Reviens sur la piste à vitesse 1.' : 'Choisis une intersection sur la grille.';
+      const exits=active.exits??(active.hadExit?1:0);if(exits>=2)hint.textContent=(exits>=3?'Déclassé · Tu peux continuer. ':'Attention : prochaine sortie = déclassement. ')+hint.textContent;
       if (room.players.some(player => player.finish !== null)) {
         hint.textContent = 'Arrivée franchie. Finissez la manche. '+hint.textContent;
       }

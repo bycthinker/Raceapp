@@ -13,7 +13,8 @@ export function levelInfo(xp){
  return {xp,level:100,title:'Legend',floor:200000,next:null};
 }
 export function points(mode,result,details={}){
- if(!['Gagnée','Perdue','Égalité'].includes(result))return 0;
+ if(!['Gagnée','Perdue','Égalité'].includes(result)||details.disqualified===true)return 0;
+ if(details.byForfeit===true)return details.halfComplete===true?({'En direct':120,'En différé':120,'Même écran':60,'Relais':60,'Contre l’IA':30,'Solo':20}[mode]??0):0;
  const win=result==='Gagnée',draw=result==='Égalité';
  const base={'Solo':20,'Contre l’IA':30,'Même écran':60,'Relais':60,'En direct':120,'En différé':120}[mode]??0;
  const bonus=mode==='Contre l’IA'?({easy:10,normal:25,hard:50,expert:100}[details.difficulty]??25):({'Même écran':90,'Relais':90,'En direct':180,'En différé':180}[mode]??0);

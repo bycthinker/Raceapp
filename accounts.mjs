@@ -130,7 +130,7 @@ export async function accounts(db) {
             !['Solo','Contre l’IA','Même écran','Relais'].includes(v.mode) || !['En cours','Gagnée','Perdue','Égalité','Forfait'].includes(v.result) ||
             typeof v.circuit!=='string' || !v.circuit.trim() || v.circuit.length>40 || !Number.isSafeInteger(v.started) || v.started<=0)
           return fail('Résultat de course invalide.',400);
-        await db.transaction(tx=>history(owner,'local-'+v.race,v.mode,v.circuit.trim(),v.result,Math.min(Date.now(),v.started),tx,{difficulty:v.difficulty,clean:v.clean===true}));
+        await db.transaction(tx=>history(owner,'local-'+v.race,v.mode,v.circuit.trim(),v.result,Math.min(Date.now(),v.started),tx,{difficulty:v.difficulty,clean:v.clean===true,disqualified:v.disqualified===true,byForfeit:v.byForfeit===true,halfComplete:v.halfComplete===true}));
         return response({ok:true,progress:await xp.get(owner)});
       }
     }

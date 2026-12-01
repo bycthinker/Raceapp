@@ -182,20 +182,44 @@ function sectorProgress(player, points) {
   return best/travelled;
 }
 
+function exitsOf(p){return p.exits??(p.hadExit?1:0);}
+function disqualified(p){return exitsOf(p)>=3;}
+function raceProgress(room,p){
+  const course=courseFor(room),sectors=course.sectors??{paper:paperSectors,spa:spaSectors}[room.course];
+  const laps=p.laps??0,goal=room.lapGoal??1;
+  if(laps>=goal)return 1;
+  const checkpoint=p.checkpoint??0;
+  if(!sectors?.length)return Math.max(0,Math.min(1,(laps+checkpoint/Math.max(1,course.checkpoints.length+1))/goal));
+  const lengths=sectors.map(points=>points.slice(1).reduce((sum,point,i)=>sum+Math.hypot(point[0]-points[i][0],point[1]-points[i][1]),0));
+  const total=lengths.reduce((a,b)=>a+b,0);
+  const sector=Math.min(checkpoint,sectors.length-1);
+  const part=sectorProgress(p,sectors[sector]);
+  const distance=lengths.slice(0,sector).reduce((a,b)=>a+b,0)+(Number.isFinite(part)?part:0)*lengths[sector];
+  return Math.max(0,Math.min(1,(laps+(total>0?distance/total:0))/goal));
+}
+function finishWinners(room){
+  const eligible=room.players.filter(p=>!p.forfeit&&!disqualified(p));
+  if(!eligible.length){
+    if(room.players.some(p=>!p.forfeit&&p.finish!==null&&p.finish!==undefined)){room.state='finished';room.winners=[];return true;}
+    return false;
+  }
+  const best=Math.max(...eligible.map(p=>p.finish??-1));
+  if(best<0)return false;
+  room.state='finished';
+  room.winners=room.players.flatMap((p,i)=>!p.forfeit&&!disqualified(p)&&p.finish===best?[i]:[]);
+  return true;
+}
 function standings(room) {
   const sectors = courseFor(room).sectors ?? {paper:paperSectors,spa:spaSectors}[room.course];
   const order = room.players.map((player,index) => {
     const sector = player.checkpoint ?? 0;
-    const progress = sectors ?
-      (player.laps ?? 0)*sectors.length+sector+sectorProgress(player,sectors[sector]) :
-      -player.y;
+    const progress = raceProgress(room,player);
     return {player,index,progress,finish:player.finish ?? -1};
-  }).sort((a,b) => b.finish-a.finish || b.progress-a.progress);
+  }).sort((a,b) => Number(Boolean(a.player.forfeit))-Number(Boolean(b.player.forfeit)) || Number(disqualified(a.player))-Number(disqualified(b.player)) || (disqualified(a.player)&&disqualified(b.player)?exitsOf(a.player)-exitsOf(b.player)||b.progress-a.progress:b.finish-a.finish||b.progress-a.progress));
   let rank = 1;
   return order.map((item,index) => {
     const previous = order[index-1];
-    if (previous && (item.finish !== previous.finish ||
-        item.finish < 0 && Math.abs(item.progress-previous.progress) > 1e-6)) rank = index+1;
+    if(previous&&(Boolean(item.player.forfeit)!==Boolean(previous.player.forfeit)||disqualified(item.player)!==disqualified(previous.player)||(disqualified(item.player)?exitsOf(item.player)!==exitsOf(previous.player)||Math.abs(item.progress-previous.progress)>1e-6:item.finish!==previous.finish||item.finish<0&&Math.abs(item.progress-previous.progress)>1e-6)))rank=index+1;
     return {...item,rank};
   });
 }
@@ -253,7 +277,7 @@ function staysInside(ax, ay, bx, by, course) {
 
 function racer(name, token, index, course = straightCourse) {
   const [x, y] = course.grid[index];
-  return { name, token, x, y, vx:0, vy:0, recovery:0, trail:[[x,y]], finish:null, laps:0, checkpoint:0 };
+  return { name, token, x, y, vx:0, vy:0, recovery:0, exits:0, trail:[[x,y]], finish:null, laps:0, checkpoint:0 };
 }
 
 function options(room) {
@@ -339,7 +363,8 @@ function play(room, x, y) {
     const course = courseFor(room);
     const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
     countProgress(room,player,move,course);
-    if(move.offTrack)player.hadExit=true;
+    if(move.offTrack){if(inside(player.x,player.y,course)&&!player.exitEpisode)player.exits=exitsOf(player)+1;player.hadExit=true;player.exitEpisode=true;}
+    if(inside(move.x,move.y,course))player.exitEpisode=false;
     player.recovery = recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
     Object.assign(player,{ x:move.x, y:move.y, vx:move.vx, vy:move.vy });
     player.trail.push([move.x,move.y]);
@@ -356,7 +381,8 @@ function forfeitRace(room,index){
   driver.finish=null;
   const remaining=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
   if(remaining.length<=1){
-    room.state='finished'; room.winners=remaining; room.byForfeit=true;
+    room.state='finished';room.winners=remaining.filter(i=>!disqualified(room.players[i]));room.byForfeit=true;
+    room.forfeitProgress=remaining.length?raceProgress(room,room.players[remaining[0]]):0;
   }else if(room.turn===index) advanceTurn(room);
   return true;
 }
@@ -365,12 +391,7 @@ function advanceTurn(room){
     room.turn++;
     if(room.turn===room.players.length){
       room.turn=0;
-      const best=Math.max(...room.players.map(p=>p.forfeit?-1:p.finish??-1));
-      if(best>=0){
-        room.state='finished';
-        room.winners=room.players.flatMap((p,i)=>!p.forfeit&&p.finish===best?[i]:[]);
-        return;
-      }
+      if(finishWinners(room))return;
       room.round++;
     }
   }while(room.players[room.turn].forfeit);
@@ -379,4 +400,4 @@ function advanceTurn(room){
 
 
 
-export {seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, standings, colors};
+export {raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, standings, colors};

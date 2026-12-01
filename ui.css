@@ -107,3 +107,5 @@ button.back-button:active { transform: translateY(1px); }
 .async-your-turn{outline:1px solid #d1f895;border-radius:8px;padding:10px}.async-your-turn strong{color:#d1f895}#async-settings[hidden],#my-async[hidden],#public-browser[hidden],#async-leave-lobby[hidden]{display:none!important}#my-async-list .public-room-row{gap:12px}
 
 .finish-overlay .finish-flag-stage svg{display:block;width:min(280px,72vw);height:auto;margin:0 auto 15px;overflow:visible}.finish-flag-cloth{transform-origin:29px 65px;animation:race-flag-wave .65s ease-in-out infinite alternate}@keyframes race-flag-wave{from{transform:skewY(-7deg) scaleX(.94)}to{transform:skewY(7deg) scaleX(1)}}@media(prefers-reduced-motion:reduce){.finish-flag-cloth{animation:none}}.profile-page details{margin:18px 0}.profile-page section[hidden],.profile-page div[hidden],.profile-page label[hidden]{display:none!important}
+
+.driver-warning{outline:1px solid #e8ad58}.driver-disqualified{outline:1px solid #ed796b}.driver-disqualified .position{color:#ed796b}
