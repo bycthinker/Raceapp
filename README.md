@@ -115,3 +115,6 @@ Sur les circuits construits dans l’atelier (dont Hightland), deux prolongement
 
 ## 0.9.11 — amis et Speedy
 Barrières rouge/blanc (collision inchangée), Speedy importé au démarrage depuis circuits/Speedy.json avec son identifiant et ses barrières. Demandes d’amitié par pseudo exact depuis Mon compte ou le récapitulatif d’une course en ligne; accepter, refuser, annuler, retirer. Relations persistantes dans Neon/SQLite, aucun e-mail ou identifiant interne exposé. Après refus, nouvelle demande bloquée pendant 24 h. Invitations push, présence et revanche consensuelle prévues séparément.
+
+## 0.9.11.1 — invitations et revanches
+Inviter un ami depuis un salon ouvert en direct ou différé, ou préparer un salon depuis Mes amis. Invitations persistantes consultables dans le compte, durée 30 min en direct / 24 h en différé, 20 nouvelles invitations par heure. Rejoindre conserve la confirmation habituelle du salon. Revanche sur le même circuit après accord de tous les pilotes non forfaits; refus annule la proposition, nouvelle salle nécessaire. Les invitations et propositions de revanche utilisent le push existant si VAPID est configuré. Pas de présence en temps réel ni de réservation de place.

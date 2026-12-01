@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { api } from './api.mjs';
 import { accounts } from './accounts.mjs';
 import { setupFriends } from './friends.mjs';
+import { setupInvitations } from './invitations.mjs';
 import { catalogue, loadBundledCircuits } from './catalogue.mjs';
 import { courseFor } from './game.mjs';
 
@@ -15,6 +16,7 @@ await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY R
 const profiles=await accounts(db);
 const friends=await setupFriends(db);
 const push=await setupPush(db);
+const invitations=await setupInvitations(db);
 await db.exec('CREATE TABLE IF NOT EXISTS async_members(owner TEXT NOT NULL REFERENCES accounts(id),code TEXT NOT NULL REFERENCES rooms(code),active INTEGER NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(owner,code))');
 await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_code ON async_members(code)');
 await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_owner ON async_members(owner,active,updated)');
@@ -148,7 +150,8 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/friends')response=await friends.route(request,user);
+      if(url.pathname==='/api/invitations')response=await invitations.route(request,user);
+      else if(url.pathname==='/api/friends')response=await friends.route(request,user);
       else if(url.pathname==='/api/push')response=await push.route(request,user);
       else if (url.pathname==='/api/circuits' && request.method==='GET') {
         response=Response.json({circuits:await circuits.list()},{headers:{'Cache-Control':'no-store'}});

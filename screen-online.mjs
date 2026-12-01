@@ -13,6 +13,7 @@ const message = byId('message');
 const primary = byId('primary');
 const params=new URL(location.href).searchParams;
 const inviteCode=params.get('salle')??'';
+const inviteFriend=params.get('inviter')??'';
 let deferred=params.get('mode')==='async';
 const backURL=()=>deferred?'online.html?mode=async':'index.html';
 const goScreen=url=>window.RaceView?RaceView.navigate(url):location.href=url;
@@ -681,6 +682,7 @@ function playFinishedReplay() {
       RaceReward.show(content,race,true,valid,{}).then(shown=>{
         if(!valid())return;
         content.append(next);next.disabled=false;next.focus({preventScroll:true});
+        if(room?.players.filter(p=>!p.forfeit).length>=2&&!room.players[room.you]?.forfeit){const social=document.createElement('button');social.type='button';social.className='secondary';social.textContent='Voir les options de revanche';social.onclick=()=>{cancelFinishSequence();byId('rematch-panel').scrollIntoView({block:'center'});};content.append(social);}
       }).catch(error=>{
         if(!valid())return;
         console.error('Récompense:',error);
@@ -852,6 +854,10 @@ function render() {
   updateClock();
   if (!room) return;
   byId('display-code').textContent = room.code;
+  const inv=byId('invite-friends');
+  inv.hidden=!(member&&room.state==='lobby'&&room.players.length<4);
+  if(!inv.hidden)void loadInviteFriends();
+  renderRematch();
   const lobby = byId('lobby-heading');
   if (lobby) lobby.hidden = room.state !== 'lobby';
   byId('async-leave-lobby').hidden=!deferred||room.state!=='lobby';
@@ -917,7 +923,7 @@ function render() {
     const distance = Math.round((room.players[room.winners[0]]?.finish??0)*100)/100;
     if(!room.winners.length)status.textContent='Course terminée · Aucun vainqueur classé';
     hint.textContent = !room.winners.length?'Tous les pilotes restants sont déclassés.':room.byForfeit?'Victoire par forfait · '+(Math.round((room.forfeitProgress??0)*100))+' % parcourus.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
-    if (!room.players.some(p=>p.forfeit) && room.you === room.host) showButton('Rejouer','restart');
+    // La revanche se décide dans le panneau dédié, pas via un redémarrage forcé.
   } else {
     status.textContent = 'Au tour de '+active.name;
     const canMove = choices.some(choice => !choice.blocked);
@@ -955,6 +961,38 @@ entry.addEventListener('submit',event => {
   });
 });
 
+let inviteLoaded=false,inviteLoading=false;
+async function loadInviteFriends(){
+  if(inviteLoaded||inviteLoading||!member)return;
+  inviteLoading=true;
+  try{const data=await RaceProfile.request('/api/friends');if(signal.aborted)return;
+    const select=byId('invite-friend');select.replaceChildren(new Option('Choisir un ami',''),...data.friends.map(n=>new Option(n,n)));
+    if(data.friends.includes(inviteFriend))select.value=inviteFriend;
+    inviteLoaded=true;
+  }catch(e){if(!signal.aborted)byId('invite-feedback').textContent=e.message;}finally{inviteLoading=false;}
+}
+byId('invite-send').onclick=async()=>{
+  const name=byId('invite-friend').value,code=room?.code;if(!name||!code)return;
+  const btn=byId('invite-send');btn.disabled=true;
+  try{const data=await RaceProfile.request('/api/invitations',{action:'send',name,code});if(!signal.aborted)byId('invite-feedback').textContent=data.message;}catch(e){if(!signal.aborted)byId('invite-feedback').textContent=e.message;}finally{btn.disabled=false;}
+};
+function renderRematch(){
+ const panel=byId('rematch-panel'),yes=byId('rematch-yes'),no=byId('rematch-no'),status=byId('rematch-status');
+ panel.hidden=!(room?.state==='finished'&&!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2);
+ if(panel.hidden)return;
+ const proposal=room.rematch,accepted=proposal?.accepted||[],total=room.players.filter(p=>!p.forfeit).length;
+ status.textContent=proposal?.declined!==undefined?'Revanche refusée par '+room.players[proposal.declined]?.name+'.':proposal?room.players[proposal.proposer]?.name+' propose une revanche · '+accepted.length+'/'+total+' prêts.':'Même circuit, mêmes réglages. Tous les pilotes doivent accepter.';
+ yes.textContent=proposal?'Accepter la revanche':'Proposer une revanche';
+ yes.disabled=pending||accepted.includes(room.you)||proposal?.declined!==undefined;
+ no.hidden=!proposal||proposal.declined!==undefined||accepted.includes(room.you);
+ no.disabled=pending;
+}
+function rematchVote(action){
+ if(room?.state!=='finished')return;
+ busy(async()=>{const result=await request('/'+room.code+'/'+action,{revision:room.revision});setRoom(result.room);});
+}
+byId('rematch-yes').onclick=()=>rematchVote('restart');
+byId('rematch-no').onclick=()=>rematchVote('rematch-decline');
 function submitAction() {
   if (!room || !primaryAction) return;
   const action = primaryAction;
@@ -1026,10 +1064,10 @@ for(const id of ['leave','forfeit','home','async-leave-lobby'])byId(id).onclick=
 document.querySelector('.mast a').onclick=exitRoom;
 
 render();
-const resumeCode = inviteCode || (!deferred&&localStorage.getItem(identityKey('cq-last')));
+const resumeCode = inviteCode || (!inviteFriend&&!deferred&&localStorage.getItem(identityKey('cq-last')));
 const resumeToken = resumeCode && localStorage.getItem(identityKey('cq-token-'+resumeCode));
-if (resumeToken||(resumeCode&&member&&deferred)) busy(async () => {
-  try{const data = await request('/'+resumeCode,undefined,resumeToken);remember({...data,token:data.token||resumeToken});}catch(error){if(deferred&&error.status===403){notice('Rejoins ce salon avec son code.');return;}throw error;}
+if (resumeToken||(resumeCode&&member)) busy(async () => {
+  try{const data = await request('/'+resumeCode,undefined,resumeToken);remember({...data,token:data.token||resumeToken});}catch(error){if(error.status===403){notice('Rejoins ce salon avec son code.');return;}throw error;}
 });
 setInterval(refresh,1400);
 listRooms();listMine();

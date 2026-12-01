@@ -162,7 +162,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
           <div id="async-settings" hidden><label for="turn-hours">Délai par déplacement</label><select id="turn-hours"><option value="1">1 heure</option><option value="12">12 heures</option><option value="24" selected>24 heures</option><option value="48">48 heures</option><option value="72">72 heures</option></select><p>3 tours consécutifs manqués = forfait.</p></div><label id="public-setting" class="confirmation-setting"><input type="checkbox" id="public-room" checked> Salle publique · visible par les autres joueurs</label><button type="submit" data-pad-first value="create" hidden>Créer une salle</button><button type="submit" data-pad-first value="join" class="secondary">Rejoindre la salle</button><p id="online-rule">2 à 4 joueurs · 25 secondes par déplacement</p><a class="local-choice" href="local.html?from=online">Jouer sur le même écran</a>
         </form>
         <div id="game" hidden>
-          <section id="lobby-heading"><h2>Salle <span id="display-code"></span></h2><button id="invite">Copier le lien d’invitation</button><button type="button" class="secondary" id="async-leave-lobby" hidden>Quitter définitivement le salon</button></section><h2>Positions et vitesses</h2>
+          <section id="lobby-heading"><h2>Salle <span id="display-code"></span></h2><button id="invite">Copier le lien d’invitation</button><div id="invite-friends" hidden><label for="invite-friend">Inviter un ami</label><select id="invite-friend"><option value="">Choisir un ami</option></select><button type="button" id="invite-send" class="secondary">Envoyer l’invitation</button><p id="invite-feedback" role="status"></p></div><button type="button" class="secondary" id="async-leave-lobby" hidden>Quitter définitivement le salon</button></section><h2>Positions et vitesses</h2>
           <div id="result-positions"><ul id="players" class="players"></ul></div>
           <div id="result-turn"><div id="turn-controls" class="turn">
             <h3 id="status" aria-live="polite"></h3>
@@ -175,7 +175,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
             <h3 id="minimap-title">Mini-carte</h3>
             <svg id="minimap" role="img" aria-label="Positions des voitures et cadre visible"></svg>
           </section></div>
-          <div id="replay-controls" class="replay-controls" hidden>
+          <section id="rematch-panel" hidden><h3>Revanche</h3><p id="rematch-status" role="status"></p><button id="rematch-yes" type="button">Proposer une revanche</button><button id="rematch-no" type="button" class="secondary" hidden>Refuser</button></section><div id="replay-controls" class="replay-controls" hidden>
             <button type="button" class="secondary" id="replay-toggle">Voir le replay</button>
             <button type="button" class="secondary" id="replay-pause" hidden>Pause</button>
           </div>

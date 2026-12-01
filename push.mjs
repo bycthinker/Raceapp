@@ -16,9 +16,13 @@ export async function setupPush(db){
    return Response.json({ok:true});
  }
  async function enqueue(tx,room,prior){
-   if(!room.deferred||!enabled())return;
-   const path='/online.html?mode=async&salle='+room.code;
+   if(!enabled())return;
+   const path='/online.html?'+(room.deferred?'mode=async&':'')+'salle='+room.code;
    async function add(owner,kind,title,body){if(owner)await tx.run('INSERT INTO push_outbox(id,owner,payload,created) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING',room.code+':'+room.revision+':'+kind+':'+owner,owner,JSON.stringify({title,body,url:path}),Date.now());}
+   if(room.state==='finished'&&room.rematch&&!prior?.rematch&&room.rematch.declined===undefined){
+     for(const [i,p] of room.players.entries())if(i!==room.rematch.proposer&&!p.forfeit)await add(p.accountId,'rematch','Raceapp — Revanche proposée',room.players[room.rematch.proposer].name+' propose une revanche.');
+   }
+   if(!room.deferred)return;
    if(room.state==='racing'&&(prior?.state!=='racing'||prior.turn!==room.turn||prior.round!==room.round))await add(room.players[room.turn]?.accountId,'turn','Raceapp — À ton tour !','Ton déplacement t’attend.');
    if(room.state==='finished'&&prior?.state!=='finished')for(const p of room.players)await add(p.accountId,'finish','Raceapp — Course terminée','Consulte le classement et tes XP.');
    if(room.state==='lobby'&&prior?.players.length<room.players.length)await add(room.players[0]?.accountId,'join','Raceapp — Nouveau pilote','Un joueur a rejoint ton salon.');

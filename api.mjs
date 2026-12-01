@@ -70,7 +70,7 @@ export async function api(request, store, user=null) {
       }
       return json({rooms});
     }
-    const match = /^\/api\/rooms(?:\/([A-Z2-9]{6})(?:\/(join|start|move|restart|leave))?)?$/.exec(path);
+    const match = /^\/api\/rooms(?:\/([A-Z2-9]{6})(?:\/(join|start|move|restart|rematch-decline|leave))?)?$/.exec(path);
     if (!match) throw new GameError('Adresse inconnue.',404);
     const [,code,action] = match;
     if(request.method==='GET'&&!code){const deferred=url.searchParams.get('mode')==='async';if(deferred&&!user)throw new GameError('Compte nécessaire.',401);return json({rooms:await store.listPublic(deferred)});}
@@ -110,12 +110,12 @@ export async function api(request, store, user=null) {
       if (!await store.update(room)) throw new GameError('La salle a changé. Réessaie.',409);
     }
     let you = room.players.findIndex(player => player.token === token);
-    if(room.deferred&&user)you=room.players.findIndex(p=>p.accountId===user.id);
+    if(user)you=room.players.findIndex(p=>p.accountId===user.id);
     if (you>=0 && room.players[you].accountId && room.players[you].accountId!==user?.id) you=-1;
     if (request.method === 'GET' && !action) {
       if (you < 0) throw new GameError('Rejoins la salle pour voir la course.',403);
       if(room.state==='lobby'&&you===hostSeat(room))await store.touchLobby(room);
-      return json({room:view(room,room.players[you].token),...(room.deferred?{token:room.players[you].token}:{})});
+      return json({room:view(room,room.players[you].token),...(user?{token:room.players[you].token}:{})});
     }
     if (request.method !== 'POST' || !action) throw new GameError('Action inconnue.',405);
     let newToken = you>=0?room.players[you].token:token;
@@ -144,12 +144,23 @@ export async function api(request, store, user=null) {
         }
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
-      } else if (action === 'restart') {
-        if (you !== hostSeat(room) || room.state !== 'finished') throw new GameError('L’hôte peut relancer une course terminée.',409);
-        room.players = room.players.filter(p=>!p.forfeit).map((driver,index) => resetDriver(driver,index,room));
-        if(room.players.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
-        uniqueColors(room);
-        Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null});
+      } else if (action === 'restart'||action==='rematch-decline') {
+        if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
+        const eligible=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
+        if(eligible.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
+        if(action==='rematch-decline'){
+          if(!room.rematch||room.rematch.declined!==undefined)throw new GameError('Aucune proposition active.',409);
+          room.rematch.declined=you;
+        }else{
+          if(room.rematch?.declined!==undefined)throw new GameError('La revanche a été refusée. Crée un autre salon.',409);
+          if(!room.rematch)room.rematch={proposer:you,accepted:[]};
+          if(!room.rematch.accepted.includes(you))room.rematch.accepted.push(you);
+          if(eligible.every(i=>room.rematch.accepted.includes(i))){
+            room.players=eligible.map((i,index)=>resetDriver(room.players[i],index,room));
+            uniqueColors(room);
+            Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
+          }
+        }
       } else {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);
         const driver=room.players[you];

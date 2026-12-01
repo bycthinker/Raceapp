@@ -23,9 +23,11 @@ await (async()=>{
   const meta=await profile.request('/api/account').catch(()=>({}));if(signal.aborted)return;
   el('privacy-owner').textContent=meta.privacy?.controller&&meta.privacy?.contact?'Responsable : '+meta.privacy.controller+' · Contact : '+meta.privacy.contact:'Responsable et contact à configurer avant ouverture publique.';
   el('email-settings').hidden=!user;el('push-settings').hidden=!user;
-  el('friends-settings').hidden=!user;
+  el('friends-settings').hidden=!user;el('game-invitations').hidden=!user;
   if(user){
-    let busy=false;
+    let busy=false,invBusy=false;
+    async function refreshInvites(){if(invBusy||signal.aborted)return;invBusy=true;try{const data=await profile.request('/api/invitations');if(signal.aborted)return;const list=el('game-invite-list');list.replaceChildren();if(!data.invites.length){list.textContent='Aucune invitation active.';return;}for(const i of data.invites){const row=document.createElement('div');row.className='friend-row';const label=document.createElement('strong');label.textContent=i.from+' · '+i.circuit+' · '+(i.deferred?'Différé':'Direct');row.append(label);for(const [action,title] of [['accept','Rejoindre'],['decline','Refuser']]){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=title;btn.onclick=async()=>{if(invBusy)return;invBusy=true;try{const result=await profile.request('/api/invitations',{action,id:i.id});if(signal.aborted)return;if(result.url){if(window.RaceView)RaceView.navigate(result.url);else location.href=result.url;}else el('game-invite-status').textContent=result.message;}catch(e){if(!signal.aborted)el('game-invite-status').textContent=e.message;}finally{invBusy=false;void refreshInvites();}};row.append(btn);}list.append(row);}}catch(e){if(!signal.aborted)el('game-invite-status').textContent=e.message;}finally{invBusy=false;}}
+    el('game-invite-refresh').onclick=refreshInvites;void refreshInvites();setInterval(refreshInvites,20000);
     const message=t=>el('friends-feedback').textContent=t;
     function renderFriends(data){
       el('friends-count').textContent='('+data.incoming.length+')';
@@ -33,6 +35,7 @@ await (async()=>{
         const target=el(id);target.replaceChildren();
         if(!names.length){const empty=document.createElement('p');empty.className='form-help';empty.textContent='Aucun pilote.';target.append(empty);}
         for(const name of names){const row=document.createElement('div');row.className='friend-row';const label=document.createElement('strong');label.textContent=name;row.append(label);
+          if(id==='friends-list'){for(const [mode,title] of [['','Inviter en direct'],['async','Inviter en différé']]){const link=document.createElement('a');link.textContent=title;link.href='/online.html?'+(mode?'mode=async&':'')+'inviter='+encodeURIComponent(name);row.append(link);}}
           for(const [action,title] of actions){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=title;btn.onclick=()=>{if(action==='remove'&&!confirm('Retirer '+name+' de tes amis ?'))return;void change(action,name);};row.append(btn);}target.append(row);}
       }
     }
