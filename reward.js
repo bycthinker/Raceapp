@@ -46,7 +46,7 @@ globalThis.RaceReward={
    for(const p of positions){
      const row=document.createElement('div');row.className='finish-ranking-row';if(p.index===perspective)row.classList.add('own');
      const badge=document.createElement('strong');badge.style.color=colors[p.rank-1]||colors[3];badge.textContent=p.player.forfeit?'—':p.rank===1?'1er':p.rank+'e';
-     const name=document.createElement('span');name.textContent=p.player.name+(p.index===perspective?' · Toi':'');
+     const name=document.createElement('span');name.textContent=p.player.name+(p.index===perspective?' · Toi':'');if(p.player.equipment?.emblem)RaceGarage.icon(name,p.player.equipment.emblem);
      const result=document.createElement('small');result.textContent=p.player.forfeit?'Forfait':(p.player.exits??0)>=3?'Déclassé · '+p.player.exits+' sorties':winners.includes(p.index)?(tied?'Égalité':'Vainqueur')+' · '+(p.player.exits??0)+' sortie(s)':(p.player.exits??0)+' sortie(s)';
      row.append(badge,name,result);
      if(race.code&&RaceProfile.user&&p.player.member&&p.index!==perspective&&p.player.name!==RaceProfile.user.name){

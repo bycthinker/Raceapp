@@ -37,7 +37,7 @@ function uniqueColors(room){
  for(const p of room.players){Object.assign(p,appearance(p.shape,p.color,used));used.push(p);}
 }
 function resetDriver(driver,index,room) {
-  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,...appearance(driver.shape,driver.color)};
+  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
 const turnMs=room=>room.deferred?room.turnHours*3600000:25000;
@@ -89,7 +89,7 @@ export async function api(request, store, user=null) {
       }else if(Object.hasOwn(seasonCourses,course)&&!design)selected=seasonCourses[course];
       else throw new GameError('Circuit inconnu.');
       const newToken = crypto.randomUUID();
-      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,...appearance(shape,color)};
+      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,equipment:await store.equipment(user.id),...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
@@ -126,7 +126,7 @@ export async function api(request, store, user=null) {
       if (room.state !== 'lobby' || room.players.length >= 4) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
       const { name,shape,color } = await request.json();
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,...appearance(shape,color,room.players)});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,equipment:user?await store.equipment(user.id):null,...appearance(shape,color,room.players)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();

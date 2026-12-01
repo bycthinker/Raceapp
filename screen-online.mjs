@@ -422,6 +422,7 @@ function pilotMarker(driver,index,active){
   const r=driver === active ? .37 : .29;
   const attrs={fill:pilotColor(index),stroke:'#102029','stroke-width':.09};
   const g=svg('g',{transform:'translate('+driver.x+' '+driver.y+')'});
+  if(driver.equipment?.vehicle){const angle=driver.vx||driver.vy?Math.atan2(driver.vy,driver.vx)*180/Math.PI:RaceAtelier.gateView(courseFor(room).start).angle;const car=RaceGarage.car(g,driver.equipment.vehicle,pilotColor(index));car.setAttribute('transform','rotate('+angle+') scale('+(r*.76)+')');svg('circle',{cx:0,cy:0,r:.06,fill:'#fff','pointer-events':'none'},g);return;}
   switch(driver.shape){
     case 'cross': svg('path',{...attrs,d:'M '+(-r/3)+' '+(-r)+' H '+r/3+' V '+(-r/3)+' H '+r+' V '+r/3+' H '+r/3+' V '+r+' H '+(-r/3)+' V '+r/3+' H '+(-r)+' V '+(-r/3)+' H '+(-r/3)+' Z'},g);break;
     case 'square': svg('rect',{...attrs,x:-r,y:-r,width:2*r,height:2*r},g);break;
@@ -480,8 +481,7 @@ function draw(active, choices) {
   drivers.forEach((driver,index) => {
     const trail = driver.trail.slice(driver.lapTrailStart ?? 0);
     const visibleLine = driver.lapOrigin ? [driver.lapOrigin,...trail] : trail;
-    svg('polyline',{ points:visibleLine.map(point => point.join(',')).join(' '), fill:'none',
-      stroke:pilotColor(index),'stroke-width':.14,'stroke-linejoin':'round',opacity:.74 });
+    RaceGarage.trail(board,visibleLine.map(point=>point.join(',')).join(' '),pilotColor(index),driver.equipment?.trail??'classic');
     for (const [x,y] of trail.slice(0,-1)) {
       svg('path',{ d:`M ${x-.12} ${y-.12} l .24 .24 m -.24 0 l .24 -.24`, stroke:pilotColor(index),'stroke-width':.07 });
     }
@@ -761,7 +761,7 @@ function startReplay() {
   const finishLine=RaceAtelier.gateView(finish).stripe();
   svg('line',{...finishLine,stroke:'#f2eee2','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
   const players = room.players;
-  const cars = players.map((_,index) => drawFormulaCar(scene,pilotColor(index)));
+  const cars = players.map((player,index) => player.equipment?.vehicle?RaceGarage.car(scene,player.equipment.vehicle,pilotColor(index)):drawFormulaCar(scene,pilotColor(index)));
   const paths = players.map(player => makeReplayPath(player.trail));
   const moves = Math.max(...paths.map(path => path.moves));
   const duration = Math.max(1400,Math.min(16000,moves*235));
@@ -886,6 +886,7 @@ function render() {
       position.textContent = rank === 1 ? '1er' : rank+'e';
       row.append(position);
     }
+    if(player.equipment?.emblem)RaceGarage.icon(name,player.equipment.emblem);
     row.append(marker,name,speed);
     list.append(row);
   });

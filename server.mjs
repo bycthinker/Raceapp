@@ -7,6 +7,7 @@ import { api } from './api.mjs';
 import { accounts } from './accounts.mjs';
 import { setupFriends } from './friends.mjs';
 import { setupInvitations } from './invitations.mjs';
+import { setupGarage } from './garage.mjs';
 import { catalogue, loadBundledCircuits } from './catalogue.mjs';
 import { courseFor } from './game.mjs';
 
@@ -14,6 +15,7 @@ const db=await openDatabase();
 await db.exec('CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)');
 await db.exec('CREATE TABLE IF NOT EXISTS public_lobbies(code TEXT PRIMARY KEY REFERENCES rooms(code) ON DELETE CASCADE, seen BIGINT NOT NULL)');
 const profiles=await accounts(db);
+const garage=await setupGarage(db);
 const friends=await setupFriends(db);
 const push=await setupPush(db);
 const invitations=await setupInvitations(db);
@@ -40,6 +42,7 @@ async function updateMembership(tx,room){
  for(const p of former)if(!ids.includes(p.owner))await tx.run('DELETE FROM async_members WHERE owner=$1 AND code=$2',p.owner,room.code);
 }
 const store={
+  equipment:async owner=>(await garage.get(owner))?.equipment??null,
   insert:room=>db.transaction(async tx=>{
     const created=(await tx.run('INSERT INTO rooms(code,revision,data) VALUES($1,$2,$3) ON CONFLICT(code) DO NOTHING',room.code,room.revision,JSON.stringify(room))).changes===1;
     if(created&&room.public)await tx.run('INSERT INTO public_lobbies(code,seen) VALUES($1,$2)',room.code,Date.now());
@@ -77,6 +80,11 @@ const store={
   })
 };
 const files = new Map([
+  ['/garage',['garage.html','text/html; charset=utf-8']],
+  ['/garage.html',['garage.html','text/html; charset=utf-8']],
+  ['/garage.css',['garage.css','text/css']],
+  ['/garage-assets.js',['garage-assets.js','text/javascript']],
+  ['/screen-garage.mjs',['screen-garage.mjs','text/javascript']],
   ['/',['index.html','text/html; charset=utf-8']],
   ['/tutorial',['tutorial.html','text/html; charset=utf-8']],
   ['/stats',['stats.html','text/html; charset=utf-8']],
@@ -150,7 +158,8 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/invitations')response=await invitations.route(request,user);
+      if(url.pathname==='/api/garage')response=await garage.route(request,user);
+      else if(url.pathname==='/api/invitations')response=await invitations.route(request,user);
       else if(url.pathname==='/api/friends')response=await friends.route(request,user);
       else if(url.pathname==='/api/push')response=await push.route(request,user);
       else if (url.pathname==='/api/circuits' && request.method==='GET') {

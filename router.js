@@ -1,6 +1,6 @@
 import {createScope} from '/screen-scope.js';
-const routes=new Map([['/','index'],['/index.html','index'],['/local.html','local'],['/online','online'],['/online.html','online'],['/atelier','atelier'],['/atelier.html','atelier'],['/tutorial','tutorial'],['/tutorial.html','tutorial'],['/stats','stats'],['/stats.html','stats'],['/compte','compte'],['/compte.html','compte']]);
-const modules={local:()=>import('/screen-local.mjs?v=09111'),online:()=>import('/screen-online.mjs?v=09111'),atelier:()=>import('/screen-atelier.mjs?v=09111'),tutorial:()=>import('/screen-tutorial.mjs'),compte:()=>import('/screen-compte.mjs?v=09111')};
+const routes=new Map([['/','index'],['/index.html','index'],['/local.html','local'],['/online','online'],['/online.html','online'],['/atelier','atelier'],['/atelier.html','atelier'],['/tutorial','tutorial'],['/tutorial.html','tutorial'],['/stats','stats'],['/stats.html','stats'],['/compte','compte'],['/compte.html','compte'],['/garage','garage'],['/garage.html','garage']]);
+const modules={garage:()=>import('/screen-garage.mjs?v=0912'),local:()=>import('/screen-local.mjs?v=0912'),online:()=>import('/screen-online.mjs?v=0912'),atelier:()=>import('/screen-atelier.mjs?v=0912'),tutorial:()=>import('/screen-tutorial.mjs'),compte:()=>import('/screen-compte.mjs?v=0912')};
 const status=document.getElementById('shell-status');
 let active=null,sequence=0,styles=[],current=new URL(location.href),loading=false;
 function publicURL(value){const url=new URL(value,location.href);if(url.origin!==location.origin)return null;if(url.pathname.startsWith('/_view/'))url.pathname=url.pathname.slice(6);return routes.has(url.pathname)?url:null;}
@@ -21,7 +21,7 @@ async function navigate(value,{replace=false,pop=false}={}){
    const waits=[];
    for(const node of parsed.querySelectorAll('style,link[rel="stylesheet"]')){
      const style=document.importNode(node,true);
-     if(style.tagName==='LINK'){const cssURL=new URL(node.getAttribute('href'),location.origin+'/');cssURL.searchParams.set('v','09111');style.href=cssURL.href;waits.push(new Promise(resolve=>{style.onload=style.onerror=resolve;setTimeout(resolve,2000);}));}
+     if(style.tagName==='LINK'){const cssURL=new URL(node.getAttribute('href'),location.origin+'/');cssURL.searchParams.set('v','0912');style.href=cssURL.href;waits.push(new Promise(resolve=>{style.onload=style.onerror=resolve;setTimeout(resolve,2000);}));}
      document.head.append(style);styles.push(style);
    }
    if(!pop&&href(url)!==href(new URL(location.href)))history[replace?'replaceState':'pushState']({raceapp:true},'',href(url));

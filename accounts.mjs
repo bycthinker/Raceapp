@@ -1,3 +1,4 @@
+import './garage-assets.js';
 import {mailReady,sendSecurityEmail} from './mail.mjs';
 import {progression} from './progression.mjs';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -169,7 +170,8 @@ export async function accounts(db) {
           await tx.run('DELETE FROM seat_sessions WHERE expiry<=$1',Date.now());
           await tx.run('INSERT INTO seat_sessions(digest,owner,expiry) VALUES($1,$2,$3)',hash(secret),id,Date.now()+12*3600000);
         });
-        return response({user:{id,name:existing.name},seat:secret});
+        const p=await xp.get(id);const equipped=await db.get('SELECT vehicle,emblem,trail FROM garage_equipment WHERE owner=$1',id);
+        return response({user:{id,name:existing.name},seat:secret,equipment:RaceGarage.clean(equipped,p.level)});
       }
       await db.transaction(async tx=>{
         await tx.run('DELETE FROM sessions WHERE expiry<=$1 OR digest=$2',Date.now(),token ? hash(token) : '');
