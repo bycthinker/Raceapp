@@ -106,3 +106,6 @@ Render Environment : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:
 
 ## 0.9.9 — règles de course
 Direct : 25 s par coup. Deux sorties tolérées; à partir de la troisième, déclassement, possibilité de continuer, aucun XP. Classement des déclassés par nombre de sorties puis progression. Les forfaits donnent 0 XP au déclarant; si la course se termine par forfait, le pilote restant reçoit le XP de base à partir de 50 % de progression estimée sur les secteurs du circuit (pondérés par leur longueur), sinon 0. Les courses qui continuent après un forfait gardent le barème normal. Les anciennes courses en cours ne disposent pas du compteur historique détaillé. Les murs et la validation anti-raccourci seront traités séparément. Les résultats locaux restent déclaratifs.
+
+## 0.9.10 — sécurité des circuits
+Dégagement automatique de 2 cases (distance euclidienne au bord de piste), contrôle du segment entier et arrêt à la dernière intersection accessible en cas de mur. Barrières manuelles dans l’atelier par deux points, conservées dans le JSON. Checkpoints orientés répartis sur la longueur du tracé pour Hightland et circuits créés, obligatoires dans l’ordre en plus du contrôle de boucle. Les circuits déjà exportés restent lisibles. Vérifier les trajectoires réelles, les passages étroits et les checkpoints avant compétition officielle.

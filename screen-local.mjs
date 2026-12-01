@@ -298,16 +298,17 @@ function options(room) {
     const vx = recovering ? dx : player.vx+dx;
     const vy = recovering ? dy : player.vy+dy;
     const speed = speedOf(vx,vy);
-    const x = player.x+vx, y = player.y+vy;
+    const destination=RaceAtelier.limitMove(course,player,player.x+vx,player.y+vy);
+    const {x,y,wall}=destination;
     if (speed < 1 || speed > 6) return [];
     const blocked = room.players.some(other => !other.forfeit && other !== player &&
       onSegment(other.x,other.y,player.x,player.y,x,y));
-    return [{ x,y,vx,vy,speed,blocked, center:!dx&&!dy,
-      offTrack: recovering ? !inside(x,y,course) : !staysInside(player.x,player.y,x,y,course) }];
+    return [{ x,y,vx:wall?0:vx,vy:wall?0:vy,speed,blocked,wall, center:!dx&&!dy,
+      offTrack: wall||(recovering ? !inside(x,y,course) : !staysInside(player.x,player.y,x,y,course)) }];
   });
   const exits = candidates.filter(move => move.offTrack && !move.blocked);
   const slowestExit = Math.min(...exits.map(move => move.speed));
-  return candidates.filter(move => !move.offTrack || move.speed === slowestExit);
+  const unique=new Map();for(const m of candidates.filter(move=>!move.offTrack||move.speed===slowestExit)){const key=m.x+','+m.y;const old=unique.get(key);if(!old||old.offTrack&&!m.offTrack||old.blocked&&!m.blocked)unique.set(key,m);}return [...unique.values()];
 }
 
 function crossing(player, move, gate) {
@@ -342,15 +343,12 @@ function completedCircuit(player, finishPoint, markers, direction=-1) {
 }
 
 function countProgress(room, player, move, course) {
-  const next = player.checkpoint ?? 0;
-  if (next < course.checkpoints.length && crossing(player,move,course.checkpoints[next])) {
-    player.checkpoint = next+1;
-  }
+  if(move.wall)return;
+  let next=player.checkpoint??0;
+  while(next<course.checkpoints.length&&crossing(player,move,course.checkpoints[next]))player.checkpoint=++next;
   const crossingLine = crossing(player,move,course.finish);
   if (!crossingLine) return;
-  const complete = course.lapMarkers
-    ? completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding)
-    : player.checkpoint >= course.checkpoints.length;
+  const complete=(player.checkpoint??0)>=course.checkpoints.length&&(!course.lapMarkers||completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding));
   if (complete) {
     player.checkpoint = 0;
     player.laps = (player.laps ?? 0)+1;
@@ -375,7 +373,7 @@ function play(room, x, y) {
     countProgress(room,player,move,course);
     if(move.offTrack){if(inside(player.x,player.y,course)&&!player.exitEpisode)player.exits=exitsOf(player)+1;player.hadExit=true;player.exitEpisode=true;}
     if(inside(move.x,move.y,course))player.exitEpisode=false;
-    player.recovery = recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
+    player.recovery = move.wall?2:recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
     Object.assign(player,{ x:move.x, y:move.y, vx:move.vx, vy:move.vy });
     player.trail.push([move.x,move.y]);
     (room.replay ??= []).push(room.turn);
@@ -966,6 +964,7 @@ function drawSurface(course, target = board) {
   svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
   svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
   svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
+  for(const [a,b] of course.barriers||[]){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.35,'stroke-linecap':'round'},target);}
   if (boundaries.length !== 2) return;
 
   const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);
@@ -1032,7 +1031,7 @@ function draw(active, choices) {
   const checkpoint = active && course.checkpoints[active.checkpoint ?? 0];
   if (checkpoint) {
     const {axis,at,min,max} = checkpoint;
-    const endpoints = axis === 'x' ? {x1:at,x2:at,y1:min,y2:max} : {x1:min,x2:max,y1:at,y2:at};
+    const endpoints=checkpoint.ends?RaceAtelier.gateView(checkpoint).stripe():axis==='x'?{x1:at,x2:at,y1:min,y2:max}:{x1:min,x2:max,y1:at,y2:at};
     svg('line',{...endpoints,stroke:'#a6f2d7','stroke-opacity':.78,'stroke-dasharray':'.18 .21','stroke-width':.12});
   }
   const drivers = room?.players ?? [];
@@ -1484,7 +1483,7 @@ function render(){
     hint.textContent = '';
     if (myTurn) {
       hint.textContent = !canMove ? 'Toutes les destinations sont bloquées.' :
-        selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
+        selected?.wall ? 'Mur : arrêt à la dernière intersection autorisée.' : selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
         active.recovery ? `Retour en première · ${active.recovery} déplacement(s) d’une case.` :
         !inside(active.x,active.y,course) ? 'Reviens sur la piste à vitesse 1.' : 'Choisis une intersection sur la grille.';
       const exits=active.exits??(active.hadExit?1:0);if(exits>=2)hint.textContent=(exits>=3?'Déclassé · Tu peux continuer. ':'Attention : prochaine sortie = déclassement. ')+hint.textContent;

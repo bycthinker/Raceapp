@@ -402,6 +402,7 @@ function drawSurface(course, target = board) {
   svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
   svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
   svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
+  for(const [a,b] of course.barriers||[]){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.35,'stroke-linecap':'round'},target);}
   if (boundaries.length !== 2) return;
 
   const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);
@@ -468,7 +469,7 @@ function draw(active, choices) {
   const checkpoint = active && course.checkpoints[active.checkpoint ?? 0];
   if (checkpoint) {
     const {axis,at,min,max} = checkpoint;
-    const endpoints = axis === 'x' ? {x1:at,x2:at,y1:min,y2:max} : {x1:min,x2:max,y1:at,y2:at};
+    const endpoints=checkpoint.ends?RaceAtelier.gateView(checkpoint).stripe():axis==='x'?{x1:at,x2:at,y1:min,y2:max}:{x1:min,x2:max,y1:at,y2:at};
     svg('line',{...endpoints,stroke:'#a6f2d7','stroke-opacity':.78,'stroke-dasharray':'.18 .21','stroke-width':.12});
   }
   const drivers = room?.players ?? [];
@@ -923,7 +924,7 @@ function render() {
     hint.textContent = '';
     if (myTurn) {
       hint.textContent = !canMove ? 'Toutes les destinations sont bloquées.' :
-        selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
+        selected?.wall ? 'Mur : arrêt à la dernière intersection autorisée.' : selected?.offTrack ? 'Ce point termine hors piste ou le trait franchit le bord.' :
         active.recovery ? `Retour en première · ${active.recovery} déplacement(s) d’une case.` :
         !inside(active.x,active.y,course) ? 'Reviens sur la piste à vitesse 1.' : 'Choisis une intersection sur la grille.';
       const exits=active.exits??(active.hadExit?1:0);if(exits>=2)hint.textContent=(exits>=3?'Déclassé · Tu peux continuer. ':'Attention : prochaine sortie = déclassement. ')+hint.textContent;

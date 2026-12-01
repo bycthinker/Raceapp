@@ -288,16 +288,17 @@ function options(room) {
     const vx = recovering ? dx : player.vx+dx;
     const vy = recovering ? dy : player.vy+dy;
     const speed = speedOf(vx,vy);
-    const x = player.x+vx, y = player.y+vy;
+    const destination=RaceAtelier.limitMove(course,player,player.x+vx,player.y+vy);
+    const {x,y,wall}=destination;
     if (speed < 1 || speed > 6) return [];
     const blocked = room.players.some(other => !other.forfeit && other !== player &&
       onSegment(other.x,other.y,player.x,player.y,x,y));
-    return [{ x,y,vx,vy,speed,blocked, center:!dx&&!dy,
-      offTrack: recovering ? !inside(x,y,course) : !staysInside(player.x,player.y,x,y,course) }];
+    return [{ x,y,vx:wall?0:vx,vy:wall?0:vy,speed,blocked,wall, center:!dx&&!dy,
+      offTrack: wall||(recovering ? !inside(x,y,course) : !staysInside(player.x,player.y,x,y,course)) }];
   });
   const exits = candidates.filter(move => move.offTrack && !move.blocked);
   const slowestExit = Math.min(...exits.map(move => move.speed));
-  return candidates.filter(move => !move.offTrack || move.speed === slowestExit);
+  const unique=new Map();for(const m of candidates.filter(move=>!move.offTrack||move.speed===slowestExit)){const key=m.x+','+m.y;const old=unique.get(key);if(!old||old.offTrack&&!m.offTrack||old.blocked&&!m.blocked)unique.set(key,m);}return [...unique.values()];
 }
 
 function crossing(player, move, gate) {
@@ -332,15 +333,12 @@ function completedCircuit(player, finishPoint, markers, direction=-1) {
 }
 
 function countProgress(room, player, move, course) {
-  const next = player.checkpoint ?? 0;
-  if (next < course.checkpoints.length && crossing(player,move,course.checkpoints[next])) {
-    player.checkpoint = next+1;
-  }
+  if(move.wall)return;
+  let next=player.checkpoint??0;
+  while(next<course.checkpoints.length&&crossing(player,move,course.checkpoints[next]))player.checkpoint=++next;
   const crossingLine = crossing(player,move,course.finish);
   if (!crossingLine) return;
-  const complete = course.lapMarkers
-    ? completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding)
-    : player.checkpoint >= course.checkpoints.length;
+  const complete=(player.checkpoint??0)>=course.checkpoints.length&&(!course.lapMarkers||completedCircuit(player,crossingLine.point,course.lapMarkers,course.winding));
   if (complete) {
     player.checkpoint = 0;
     player.laps = (player.laps ?? 0)+1;
@@ -365,7 +363,7 @@ function play(room, x, y) {
     countProgress(room,player,move,course);
     if(move.offTrack){if(inside(player.x,player.y,course)&&!player.exitEpisode)player.exits=exitsOf(player)+1;player.hadExit=true;player.exitEpisode=true;}
     if(inside(move.x,move.y,course))player.exitEpisode=false;
-    player.recovery = recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
+    player.recovery = move.wall?2:recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
     Object.assign(player,{ x:move.x, y:move.y, vx:move.vx, vy:move.vy });
     player.trail.push([move.x,move.y]);
     (room.replay ??= []).push(room.turn);

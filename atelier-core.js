@@ -210,6 +210,64 @@ globalThis.RaceAtelier=(()=>{
     return k>=-1e-8&&k<=1+1e-8?{point,distance:Math.round(b*1e8)/1e8}:null;
   }
 
+  function pointSegment(p,a,b){
+    const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;
+    const t=l?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l)):0;
+    return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+  }
+  function roadDistance(course,p){
+    const [outer,...holes]=course.boundaries;
+    if(insideRing(outer,p)&&!holes.some(h=>insideRing(h,p)))return 0;
+    let best=Infinity;
+    for(const ring of course.boundaries)for(let i=0;i<ring.length;i++)best=Math.min(best,pointSegment(p,ring[i],ring[(i+1)%ring.length]));
+    return best;
+  }
+  function wallHit(a,b,c,d){
+    const cross=(u,v)=>u[0]*v[1]-u[1]*v[0],r=sub(b,a),s=sub(d,c),q=sub(c,a),den=cross(r,s);
+    if(Math.abs(den)<1e-9)return pointSegment(a,c,d)<1e-8||pointSegment(b,c,d)<1e-8||pointSegment(c,a,b)<1e-8||pointSegment(d,a,b)<1e-8;
+    const t=cross(q,s)/den,u=cross(q,r)/den;
+    return t>=-1e-8&&t<=1+1e-8&&u>=-1e-8&&u<=1+1e-8;
+  }
+  function limitMove(course,p,x,y){
+    const a=[p.x,p.y],b=[x,y],dx=x-p.x,dy=y-p.y;
+    const n=Math.max(Math.abs(dx),Math.abs(dy))*12;
+    if(!n)return {x,y,wall:false};
+    const initial=roadDistance(course,a);
+    let last=a;
+    for(let i=1;i<=n;i++){
+      const q=mix(a,b,i/n);
+      if(roadDistance(course,q)>Math.max(2,initial)+1e-7||(course.barriers||[]).some(([c,d])=>wallHit(last,q,c,d))){
+        // Stop at a grid intersection on the actual trajectory, never beyond the obstacle.
+        let safe=a;
+        const gcd=(a,b)=>b?gcd(b,a%b):a;
+        const steps=gcd(Math.abs(dx),Math.abs(dy));
+        for(let k=1;k<=steps;k++){
+          const t=k/steps;if(t>=(i/n)-1e-9)break;
+          const v=mix(a,b,t);safe=[Math.round(v[0]),Math.round(v[1])];
+        }
+        return {x:safe[0],y:safe[1],wall:true};
+      }
+      last=q;
+    }
+    return {x,y,wall:false};
+  }
+  function makeCheckpoints(nodes,boundaries){
+    const closed=[...nodes,nodes[0]],lengths=closed.slice(1).map((p,i)=>dist(p,closed[i])),total=lengths.reduce((a,b)=>a+b,0);
+    const count=Math.max(3,Math.min(15,Math.floor(total/10)));
+    const checkpoints=[],sectors=[];let sector=[closed[0]],walked=0,k=1;
+    for(let i=0;i<lengths.length;i++){
+      const a=closed[i],b=closed[i+1],len=lengths[i];if(len<1e-8)continue;
+      while(k<=count&&total*k/(count+1)<=walked+len){
+        const anchor=mix(a,b,(total*k/(count+1)-walked)/len),forward=sub(b,a).map(v=>v/len),normal=[-forward[1],forward[0]];
+        const hits=bankHits(boundaries,anchor,forward,normal);
+        // Keep gates within the road; if the banks cannot be resolved use a short cross-section.
+        const ends=hits.length===2?hits.map(h=>along(anchor,normal,h.t)):[along(anchor,normal,-1.5),along(anchor,normal,1.5)];
+        checkpoints.push({anchor,forward,ends});sector.push(anchor);sectors.push(sector);sector=[anchor];k++;
+      }
+      sector.push(b);walked+=len;
+    }
+    sectors.push(sector);return {checkpoints,sectors};
+  }
   function build(d,preview=false){
     if(typeof d?.name!=='string'||!d.name.trim()||d.name.length>40)fail('Donne un nom au circuit (40 caractères maximum).');
     const r=stripLoops(d.reverse?shape(d).reverse():shape(d),false);
@@ -221,7 +279,10 @@ globalThis.RaceAtelier=(()=>{
     let section;
     try{section=startSection(r,boundaries,d.finishPoint)}catch(e){if(preview)return {boundaries};throw e}
     const {finish,nodes}=section;
-    return {...section,id:d.id,name:d.name.trim(),start:finish,width:Math.ceil(Math.max(...outer.map(p=>p[0])))+2,height:Math.ceil(Math.max(...outer.map(p=>p[1])))+2,checkpoints:[],sectors:[[...nodes,nodes[0]]],kerbs:[[],[]],lapMarkers:[interiorMarker(hole)],winding:Math.sign(area(r))};
+    const barriers=d.barriers??[];
+    if(!Array.isArray(barriers)||barriers.length>40||barriers.some(b=>!Array.isArray(b)||b.length!==2||b.some(p=>!Array.isArray(p)||p.length!==2||p.some(v=>!Number.isFinite(v)||Math.abs(v)>200))||dist(b[0],b[1])<.25))fail('Barrière invalide (40 maximum).');
+    const gates=makeCheckpoints(nodes,section.boundaries);
+    return {...section,barriers,...gates,id:d.id,name:d.name.trim(),start:finish,width:Math.ceil(Math.max(...outer.map(p=>p[0])))+2,height:Math.ceil(Math.max(...outer.map(p=>p[1])))+2,kerbs:[[],[]],lapMarkers:[interiorMarker(hole)],winding:Math.sign(area(r))};
   }
   // Sur iPad les contacts natifs restent associés au document, même quand la
   // grille SVG remplace ses éléments ou que Safari annule un PointerEvent.
@@ -292,7 +353,7 @@ globalThis.RaceAtelier=(()=>{
     if (!personalId(d?.id) || d.closed!==true)fail('Ferme la boucle avant d’exporter le circuit.');
     if(d.reverse!==undefined && typeof d.reverse!=='boolean')fail('Sens de course invalide.');
     const design={id:d.id,name:d.name,width:d.width,points:d.points,closed:true};
-    for(const k of ['widths','finishPoint','reverse'])if(d[k]!==undefined)design[k]=d[k];
+    for(const k of ['widths','finishPoint','reverse','barriers'])if(d[k]!==undefined)design[k]=d[k];
     build(design);
     return design;
   }
@@ -330,5 +391,5 @@ globalThis.RaceAtelier=(()=>{
     } catch {}
   }
   function hightland(){return build({"id":"r10","name":"Hightland","width":6,"points":[[43.3,58.2,0.65],[31.15,53.35,0.65],[24.6,48.45,0.65],[21.25,44.8,0.65],[17.5,37.45,0.65],[15.1,29.25,0.65],[14.95,22,0.65],[17.15,15.5,0.65],[19.75,12.7,0.65],[25,10.7,0.65],[31.35,10.55,0.65],[34.75,11.65,0.65],[37.25,14.45,0.65],[38.45,17.45,0.65],[37.6,21.3,0.65],[35.6,25.25,0.65],[35.6,28.5,0.65],[38.7,32.65,0.65],[42.95,32.75,0.65],[44.5,32,0.65],[46.65,29.35,0.65],[47.75,23.45,0.65],[47.85,14.75,0.65],[50.8,8.9,0.65],[77.8,7.05,0.65],[84.3,20.7,0.65],[85.6,26.6,0.65],[81.5,28.9,0.65],[72.15,30.95,0.65],[71.9,32,0.65],[73.6,35.65,0.65],[82.95,44.3,0.65],[84.2,50.5,0.65],[83,56.4,0.65],[80.65,58.05,0.65],[76,59.5,0.65],[66.8,61,0.65],[62.5,60.95,0.65],[59.2,59.65,0.65],[58.4,58.3,0.65],[59.25,50.25,0.65],[58.7,47.85,0.65],[50.9,47.25,0.65],[50.3,50.5,0.65]],"closed":true});}
-  return {shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
+  return {limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
 })();

@@ -5,6 +5,7 @@ const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,
 const $=id=>document.getElementById(id), sheet=$('sheet'), layer=$('drawing'), lib=RaceAtelier;
 const uid=()=> 'perso-'+crypto.randomUUID();
 const fresh=()=>({id:uid(),name:'Mon circuit',width:4,points:[],closed:false});
+let wallStart=null;
 let draft=fresh(),mode='pen',selected=-1,segment=-1,gesture=null,history=[],dirty=false;
 const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 function mark(){history.push(JSON.stringify(draft));if(history.length>60)history.shift();dirty=true}
@@ -43,6 +44,9 @@ function redraw(){
     }catch{}
   }
   if(pts.length&&!closed)svg('circle',{cx:pts[0][0],cy:pts[0][1],r:.65,fill:'#f5ad48'});
+  for(const [a,b] of draft.barriers||[])svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ef9571','stroke-width':.42,'stroke-linecap':'round'});
+  if(mode==='wall'&&wallStart)svg('circle',{cx:wallStart[0],cy:wallStart[1],r:.4,fill:'#ef9571'});
+  $('wall').disabled=!closed;$('wall').setAttribute('aria-pressed',mode==='wall');$('wall-clear').disabled=!(draft.barriers||[]).length;
   $('pen').setAttribute('aria-pressed',mode==='pen');$('edit').setAttribute('aria-pressed',mode==='edit');
   $('undo').disabled=!history.length;$('close').disabled=closed||draft.points.length<3;
   $('edit').disabled=!closed;$('pen').disabled=closed;$('save').disabled=$('test').disabled=$('export').disabled=!closed;
@@ -73,6 +77,12 @@ function closeLoop(){
 sheet.onpointerdown=e=>{
   if(gesture||e.button!==0)return;
   const p=point(e);
+  if(mode==='wall'){
+    const q=p.map(Math.round);if(!wallStart){wallStart=q;redraw();hint('Touche la deuxième extrémité de la barrière.');return;}
+    if(distance(wallStart,q)<.25)return;
+    if((draft.barriers||[]).length>=40){hint('Maximum 40 barrières.');return;}
+    mark();(draft.barriers??=[]).push([wallStart,q]);wallStart=null;redraw();hint('Barrière ajoutée. Touche deux nouveaux points pour en ajouter une autre.');return;
+  }
   if(mode==='finish'){
     const previous=draft.finishPoint;draft.finishPoint=p;
     try{lib.build(draft)}catch(err){draft.finishPoint=previous;hint(err.message);return}
@@ -167,6 +177,8 @@ $('import').onchange=async event=>{
 $('load').onclick=()=>{const d=lib.list().find(v=>v.id===$('shelf').value);if(d)openDraft(d);else{shelf();hint('Ce circuit personnel a expiré. Tu peux rouvrir sa copie JSON.')}};
 $('fresh').onclick=()=>openDraft(fresh());
 $('pen').onclick=()=>hint('Maintiens le clic pour tracer la piste.');$('edit').onclick=()=>{mode='edit';redraw();hint('Clique sur un point pour modifier un virage ou entre deux points pour régler la largeur du segment.')};
+$('wall').onclick=()=>{mode='wall';wallStart=null;selected=segment=-1;redraw();hint('Touche les deux extrémités de la barrière (hors de la chaussée de préférence).');};
+$('wall-clear').onclick=()=>{if(!(draft.barriers||[]).length)return;mark();draft.barriers=[];wallStart=null;redraw();};
 $('finish').onclick=()=>{mode='finish';selected=segment=-1;redraw();hint('Clique sur le tracé à l’endroit où placer la ligne de départ et d’arrivée.')};
 $('reverse').onclick=()=>{mark();draft.reverse=!draft.reverse;redraw();hint('Sens de course inversé. La flèche indique la nouvelle direction.')};
 shelf();
