@@ -38,13 +38,23 @@ export async function setupAchievements(db){
  await db.exec(`CREATE TABLE IF NOT EXISTS achievement_events(owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,event TEXT NOT NULL,kind TEXT NOT NULL,details TEXT NOT NULL,created BIGINT NOT NULL,PRIMARY KEY(owner,event,kind));
  CREATE INDEX IF NOT EXISTS achievement_events_kind ON achievement_events(owner,kind,created);
  CREATE TABLE IF NOT EXISTS achievement_awards(owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,achievement TEXT NOT NULL,earned BIGINT NOT NULL,source TEXT NOT NULL,PRIMARY KEY(owner,achievement));
- CREATE TABLE IF NOT EXISTS achievement_favorites(owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,items TEXT NOT NULL);`);
+ CREATE TABLE IF NOT EXISTS achievement_favorites(owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,items TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS achievement_claims(owner TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,achievement TEXT NOT NULL,claimed BIGINT NOT NULL,PRIMARY KEY(owner,achievement));`);
  return {route:async(request,user)=>{
   const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
   if(!user)return json({error:'Connecte-toi pour retrouver tes succès.'},401);
   if(request.method==='GET')return json(await db.transaction(tx=>evaluateAchievements(tx,user.id,'reconcile')));
   if(request.method!=='POST')return json({error:'Action inconnue.'},405);
   let body;try{body=await request.json();}catch{return json({error:'Requête invalide.'},400);}
+  if(body?.action==='claim'){
+   if(!Array.isArray(body.items)||!body.items.length||body.items.length>achievementCatalogue.length||new Set(body.items).size!==body.items.length)return json({error:'Sélection de trophées invalide.'},400);
+   return db.transaction(async tx=>{
+    const awards=await unlockedAchievements(tx,user.id);
+    if(body.items.some(id=>!awards.includes(id)))return json({error:'Trophée non débloqué.'},403);
+    for(const id of body.items)await tx.run('INSERT INTO achievement_claims(owner,achievement,claimed) VALUES($1,$2,$3) ON CONFLICT(owner,achievement) DO NOTHING',user.id,id,Date.now());
+    return json(await evaluateAchievements(tx,user.id,'reconcile'));
+   });
+  }
   if(body?.action==='favorites'){
    if(!Array.isArray(body.items)||body.items.length>3||new Set(body.items).size!==body.items.length)return json({error:'Choisis trois trophées maximum.'},400);
    const awards=await unlockedAchievements(db,user.id);
@@ -96,6 +106,7 @@ export async function evaluateAchievements(tx,owner,source){
  const old=await tx.all('SELECT achievement,earned FROM achievement_awards WHERE owner=$1',owner),unlocked=new Map(old.map(r=>[r.achievement,Number(r.earned)]));
  for(const a of achievementCatalogue)if(!unlocked.has(a.id)&&metrics[a.metric]>=a.target){const now=Date.now();await tx.run('INSERT INTO achievement_awards(owner,achievement,earned,source) VALUES($1,$2,$3,$4) ON CONFLICT(owner,achievement) DO NOTHING',owner,a.id,now,source);unlocked.set(a.id,now);}
  const fav=await tx.get('SELECT items FROM achievement_favorites WHERE owner=$1',owner);
- return {items:achievementCatalogue.map(a=>({...a,current:Math.min(a.target,metrics[a.metric]),earned:unlocked.get(a.id)??null})),favorites:fav?JSON.parse(fav.items).filter(id=>unlocked.has(id)):[]};
+ const claims=new Set((await tx.all('SELECT achievement FROM achievement_claims WHERE owner=$1',owner)).map(r=>r.achievement));
+ return {items:achievementCatalogue.map(a=>({...a,current:Math.min(a.target,metrics[a.metric]),earned:unlocked.get(a.id)??null,claimed:claims.has(a.id)})),favorites:fav?JSON.parse(fav.items).filter(id=>unlocked.has(id)):[]};
 }
 export async function achievementReceipt(db,owner,race){const rows=await db.all('SELECT achievement FROM achievement_awards WHERE owner=$1 AND source=$2',owner,race);return rows.flatMap(r=>achievementCatalogue.filter(a=>a.id===r.achievement).map(({id,name,tier,reward})=>({id,name,tier,reward})));}
