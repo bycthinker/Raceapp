@@ -1,3 +1,15 @@
+// Physical WASD positions also map to ZQSD on AZERTY.
+export function keyboardAction(e){
+ if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return null;
+ const direction={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]??{KeyA:[-1,0],KeyD:[1,0],KeyW:[0,-1],KeyS:[0,1]}[e.code];
+ if(direction)return {type:'direction',x:direction[0],y:direction[1]};
+ if(e.key==='PageUp'||e.key==='PageDown')return {type:'cycle',step:e.key==='PageUp'?-1:1};
+ if(e.key==='Enter'||e.key===' '||e.code==='Space')return {type:'accept'};
+ if(e.key==='Escape')return {type:'cancel'};
+ const key=e.key.toLowerCase();
+ const tool=key==='+'||key==='='||e.code==='NumpadAdd'?'zoom-in':key==='-'||e.code==='NumpadSubtract'?'zoom-out':key==='0'||e.code==='Numpad0'?'toggle-zoom':key==='r'?'recenter-board':null;
+ return tool?{type:'camera',id:tool}:null;
+}
 
 export async function mount(scope){
 const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame}=scope;
@@ -188,7 +200,7 @@ globalThis.RacePad = (() => {
   function dispatch(action) {
     const summary=document.querySelector('.finish-overlay');
     if(summary){const next=summary.querySelector('.finish-continue:not(:disabled)');if(action.type==='accept'&&next)next.click();return;}
-    root.classList.add('pad-active');
+    root.classList.remove('keyboard-active');root.classList.add('pad-active');
     const room=race?.room();
     const racing=room?.state==='racing';
     const turnKey=racing ? [room.raceId,room.round,room.turn].join('/') : null;
@@ -204,6 +216,43 @@ globalThis.RacePad = (() => {
     else menu(action,racing);
   }
 
+  function keyboard(event){
+    if(event.defaultPrevented||signal.aborted||document.hidden||event.isComposing||event.ctrlKey||event.metaKey||event.altKey)return;
+    const target=event.target;
+    if(target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],dialog'))return;
+    if(typing||document.querySelector('dialog[open]'))return;
+    // Do not race while the router is loading another screen.
+    if(document.documentElement.ownerDocument.getElementById('shell-status')?.hidden===false)return;
+    const action=keyboardAction(event);if(!action)return;
+    const overlay=document.querySelector('.finish-overlay');
+    if(overlay){
+      if(action.type==='accept'){
+        if(target?.closest?.('button,a[href]')&&target!==overlay)return; // native button activation
+        event.preventDefault();event.stopPropagation();
+        if(!event.repeat)overlay.querySelector('.finish-continue:not(:disabled)')?.click();
+      }
+      return;
+    }
+    const room=race?.room();if(room?.state!=='racing')return; // Tab / Enter work normally in menus
+    if(action.type==='accept'&&target?.closest?.('button,a[href],summary')&&target.id!=='primary')return;
+    if(action.type==='camera'){
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat){
+        root.classList.add('keyboard-active');
+        const b=document.getElementById(action.id);
+        if(b&&displayed(b))b.click();
+        document.getElementById('board')?.focus({preventScroll:true});
+      }
+      return;
+    }
+    // Consume gameplay keys even when waiting, so Enter cannot submit another action.
+    event.preventDefault();event.stopImmediatePropagation();
+    if(race.busy()||room.you!==room.turn||room.players[room.turn]?.forfeit)return;
+    if(event.repeat&&(action.type==='accept'||action.type==='cancel'))return;
+    clearPadUI();root.classList.add('keyboard-active');
+    chooseMove(action,room);
+    if(!signal.aborted&&race.room()?.state==='racing')document.getElementById('board')?.focus({preventScroll:true});
+  }
   function sample(pad) {
     const down=i=>Boolean(pad.buttons[i]?.pressed || pad.buttons[i]?.value>.5);
     const axis=v=>Math.abs(v)>.55 ? Math.sign(v) : 0;
@@ -268,7 +317,7 @@ globalThis.RacePad = (() => {
     window.addEventListener('storage',event=>{if(event.key===pref || event.key===null)syncPreference(preference());});
     window.addEventListener('pagehide',suspend);
     document.addEventListener('visibilitychange',()=>document.hidden?suspend():wake());
-    document.addEventListener('pointerdown',()=>{if(!typing)clearPadUI();wake();},true);
+    document.addEventListener('pointerdown',()=>{root.classList.remove('keyboard-active');if(!typing)clearPadUI();wake();},true);
     // Edge sur console peut exposer les boutons sous forme d'événements clavier.
     window.addEventListener('keydown',e=>{
       if(!enabled || connected || e.repeat || !/Xbox/i.test(navigator.userAgent) || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName))return;
@@ -277,6 +326,7 @@ globalThis.RacePad = (() => {
       const action=xy?{type:'direction',x:xy[0],y:xy[1]}:e.key==='Enter'||e.key==='GamepadA'?{type:'accept'}:e.key==='Escape'||e.key==='GamepadB'?{type:'cancel'}:null;
       if(action){e.preventDefault();e.stopImmediatePropagation();dispatch(action);}
     },true);
+    window.addEventListener('keydown',keyboard,true);
   }
   document.addEventListener('DOMContentLoaded',init);
   return {bindRace(adapter){race=adapter;}};

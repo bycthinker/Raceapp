@@ -145,7 +145,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
         </header>
         <svg id="board" role="group" aria-label="Circuit quadrillé" tabindex="0"></svg>
         <svg id="replay-board" role="img" aria-label="Replay des monoplaces" hidden></svg>
-        <div id="race-dock" class="race-dock" hidden><p class="pad-help">Croix ou stick · Choisir　 A · Valider　 B · Annuler　 X · Boutons</p><p class="pad-tools-help">Boutons de course · A pour activer, B pour revenir à la grille.</p></div>
+        <div id="race-dock" class="race-dock" hidden><p class="pad-help">Croix ou stick · Choisir　 A · Valider　 B · Annuler　 X · Boutons</p><p class="pad-tools-help">Boutons de course · A pour activer, B pour revenir à la grille.</p><p class="keyboard-help">↑ ↓ ← → / ZQSD · Choisir · Entrée / Espace · Valider · Échap · Annuler</p></div>
         <div class="legend"><span><i class="finish-key"></i>Départ et arrivée</span><span><i></i>Prochain repère</span></div>
       </section>
       <section id="control-panel" class="panel" aria-label="Contrôles de la partie">
@@ -160,7 +160,7 @@ select{font:inherit;min-height:42px;border:1px solid var(--edge);border-radius:1
           <select id="lap-goal">
             <option>1</option><option>2</option>
           </select>
-          <details class="launch-options"><summary>Options de commande</summary><div class="pad-settings"><label><input type="checkbox" data-pad-toggle checked> Commandes à la manette</label><span data-pad-status role="status">Détection de la manette…</span></div><label class="confirmation-setting"><input id="double-confirm" type="checkbox" checked> Valider par double pression</label></details>
+          <details class="launch-options"><summary>Options de commande</summary><div class="pad-settings"><label><input type="checkbox" data-pad-toggle checked> Commandes à la manette</label><span data-pad-status role="status">Détection de la manette…</span></div><p class="keyboard-guide">Clavier : flèches ou ZQSD/WASD pour choisir, Entrée/Espace pour valider, Échap pour annuler. Page ↑/↓ : parcourir les choix. +/− : zoom, 0 : vue entière, R : recentrer.</p><label class="confirmation-setting"><input id="double-confirm" type="checkbox" checked> Valider par double pression</label></details>
           <button type="submit" data-pad-first>Lancer la course</button>
           <p>À chaque tour, choisis une intersection puis valide le déplacement. Passe ensuite l’écran au joueur suivant.</p>
         </form>

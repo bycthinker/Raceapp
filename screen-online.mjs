@@ -983,7 +983,8 @@ function render() {
       if (room.players.some(player => player.finish !== null)) {
         hint.textContent = 'Arrivée franchie. Finissez la manche. '+hint.textContent;
       }
-      if (selected && room.doubleConfirm && !document.documentElement.classList.contains('pad-active')) hint.textContent += ' Deux pressions rapides sur la même case valident le coup.';
+      if (selected && room.doubleConfirm && !document.documentElement.classList.contains('pad-active') && !document.documentElement.classList.contains('keyboard-active')) hint.textContent += ' Deux pressions rapides sur la même case valident le coup.';
+      if(document.documentElement.classList.contains('keyboard-active'))hint.textContent+=' · Entrée ou Espace pour valider.';
       showButton(canMove ? 'Valider le déplacement' : 'Passer le tour','move',canMove&&!selected);
     }
   }

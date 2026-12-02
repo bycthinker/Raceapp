@@ -148,3 +148,6 @@ Sept circuits : Hightland, Speedy, Hopital, Elipse, Daytona, Island, South East.
 
 ## 0.9.15.3 — récupération des trophées
 Détail ouvrable, récupération individuelle ou groupée persistante, distinction entre collection et trois favoris du profil, feedback sur chaque carte. Les récompenses cosmétiques précédemment débloquées restent utilisables au garage sans attendre une récupération. Aucun XP, succès ou équipement supprimé. Les trophées sans objet associé restent des trophées de collection.
+
+## 0.9.15.4 — commandes clavier
+Flèches ou positions physiques ZQSD/WASD : choix spatial; Page Up/Down : parcourir les destinations légales; Entrée/Espace : confirmer; Échap : annuler; +/− : zoom, 0 : vue entière, R : recentrer. En course locale, IA, relais, direct et différé. Tab et Entrée natifs dans les menus. Saisie et dialogues protégés, confirmations répétées ignorées, pas de coup hors de son tour. Fonctionne indépendamment de la manette et du réglage double pression.
