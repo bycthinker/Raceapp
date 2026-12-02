@@ -115,3 +115,15 @@ button.back-button:active { transform: translateY(1px); }
 #invite-friends,#rematch-panel{margin:.65rem 0;padding:.6rem;border:1px solid #53635b;border-radius:.5rem}#invite-friends[hidden],#rematch-panel[hidden],#game-invitations[hidden]{display:none!important}.friend-row a{font-size:.82rem;text-decoration:underline;color:inherit}
 
 .keyboard-help{display:none;margin:3px 0;font-size:.75rem;color:#c5d6c9;text-align:center;line-height:1.35}.keyboard-guide{font-size:.8rem;line-height:1.4;color:#bacbc1;margin:7px 0}.keyboard-active .keyboard-help{display:block}.keyboard-active .pad-help,.keyboard-active .pad-tools-help{display:none!important}.keyboard-active #board:focus{outline:none}@media (hover:hover) and (pointer:fine){html:not(.pad-active) .keyboard-help{display:block}}
+
+/* Keep the race rank intact and give the driver name priority in the HUD. */
+.race-hud #race-positions,.race-hud .players,.race-hud .players li{min-width:0}
+.race-hud .players .position{flex:0 0 auto;min-width:2em;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.race-hud .players .pilot-name{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.race-hud .players .pilot-name .garage-emblem{flex:none}
+@media(max-width:520px){
+ .race-hud{grid-template-columns:minmax(0,1.5fr) auto minmax(0,.8fr)}
+ .race-hud .race-counters div:first-child{max-width:5.5em}
+ .race-hud .race-counters div:first-child span{white-space:normal;line-height:1.15}
+ .race-hud .players .position{font-size:.72rem;min-width:2em}
+}

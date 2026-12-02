@@ -931,7 +931,9 @@ function render() {
     const marker = document.createElement('i');
     marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
-    name.textContent = (room.teamMode?'['+(player.team===0?'A':'B')+'] ':'')+player.name+(player.faction?' · '+({apex:'Apex',inferno:'Inferno',vortex:'Vortex',phantom:'Phantom'}[player.faction]||''):'')+(player.relayInactive&&room.state==='racing'?(player.relayDone?' · Relais transmis':' · Relais en attente'):'')+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
+    name.className='pilot-name';
+    name.textContent = (room.teamMode?'['+(player.team===0?'A':'B')+'] ':'')+player.name+(player.faction&&room.state!=='racing'?' · '+({apex:'Apex',inferno:'Inferno',vortex:'Vortex',phantom:'Phantom'}[player.faction]||''):'')+(player.relayInactive&&room.state==='racing'?(player.relayDone?' · Relais transmis':' · Relais en attente'):'')+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
+    name.title=name.textContent;
     const speed = document.createElement('span');
     speed.textContent = room.state === 'lobby' ? (index === room.host ? 'Hôte' : player.member?'Pilote':'Invité') :
       'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));

@@ -388,9 +388,8 @@ function forfeitRace(room,index){
 }
 function advanceTurn(room){
   do{
-    room.turn++;
-    if(room.turn===room.players.length){
-      room.turn=0;
+    room.turn=(room.turn+1)%room.players.length;
+    if(room.turn===(room.roundStart??0)){
       if(finishWinners(room))return;
       room.round++;
     }
@@ -769,13 +768,15 @@ function startRace() {
   if(relay){const drivers=players;players=[0,2].map((i,team)=>({...racer('Équipe '+(team?'B':'A'),null,team,selectedCourse),...pilotStyles[i],equipment:drivers[i].equipment??null,pilots:[drivers[i].name,drivers[i+1].name]}));}
   const lapGoal = byId('lap-goal').value === '2' ? 2 : 1;
   const participants=Array.from(byId('names').querySelectorAll('input[data-index]'),(field,i)=>({name:field.value,playerIndex:relay?Math.floor(i/2):i,account:i===0?(RaceProfile.user?{user:RaceProfile.user}:null):seatProfiles.get(i)})).filter((_,i)=>!ai||i===0);
-  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,relay,participants,difficulty:ai?byId('ai-level').value:null,players,turn:0,you:0,round:1,state:'racing',winners:[],
+  const first=tutorial?0:Math.floor(Math.random()*players.length);
+  room = {raceId:crypto.randomUUID(),started:Date.now(),owner:RaceProfile.user?.id,circuitName:selectedCourse.name,course:tutorial?'oval':selectedCourse.id,lapGoal:tutorial?1:lapGoal,relay,participants,difficulty:ai?byId('ai-level').value:null,players,turn:first,roundStart:first,you:ai?0:first,round:1,state:'racing',winners:[],
     doubleConfirm:byId('double-confirm').checked };
   selected = null;
   camera = null;
   pinchSize = null;
   zoom = 3;
   render();
+  scheduleAiTurn();
 }
 
 function svg(tag, attrs, parent = board) {
@@ -1443,7 +1444,9 @@ function render(){
     const marker = document.createElement('i');
     marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
+    name.className='pilot-name';
     name.textContent = player.name+(room.relay?' · '+activePilot(player):'')+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
+    name.title=name.textContent;
     const speed = document.createElement('span');
     speed.textContent = room.state === 'lobby' ? (index === 0 ? 'Hôte' : 'Prêt') :
       'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));
@@ -1536,21 +1539,23 @@ entry.addEventListener('submit',async event => {
 });
 count.addEventListener('change',refreshNames);
 let lastChoicePress = null;
+function scheduleAiTurn(){
+  if(!ai||room?.turn!==1||room.state!=='racing')return;
+  const state=room;
+  setTimeout(()=>{
+    if(room!==state||room.turn!==1||room.state!=='racing')return;
+    const move=pickAiMove(room);
+    play(room,move?.x??null,move?.y??null);
+    camera=null;
+    render();
+    if(room.state==='finished')playFinishedReplay();
+  },550);
+}
 function confirmMove() {
   if (primaryAction !== 'move' || !play(room,selected?.x ?? null,selected?.y ?? null)) return;
   lastChoicePress = null;
   room.you = ai ? 0 : room.turn;
-  if(ai && room.turn===1 && room.state==='racing'){
-    const state=room;
-    setTimeout(()=>{
-      if(room!==state || room.turn!==1 || room.state!=='racing') return;
-      const move=pickAiMove(room);
-      play(room,move?.x ?? null,move?.y ?? null);
-      camera=null;
-      render();
-      if(room.state==='finished') playFinishedReplay();
-    },550);
-  }
+  scheduleAiTurn();
   selected = null;
   camera = null;
   render();

@@ -163,3 +163,6 @@ Accueil public : partage natif si disponible, repli WhatsApp/e-mail/copier le li
 
 ## 0.9.17.2 — accueil plus compact
 Le bouton d’installation disparaît en mode autonome ou après détection d’installation dans la session. Le partage natif ne déplie plus le panneau, même en cas d’annulation. Le repli compact WhatsApp/e-mail/copier reste disponible si le partage natif n’est pas utilisable. Le lien brut apparaît uniquement si la copie automatique échoue.
+
+## 0.9.17.3 — départs équitables et classement mobile
+Le premier pilote est tiré au sort à chaque nouvelle course hors série, y compris les revanches, les modes locaux et les relais (équipe de départ). En meilleur des trois, le premier départ est tiré au sort puis alterné. Le compteur de manches suit le premier pilote réel. Le tutoriel conserve son ordre. L’affichage mobile réserve la place du rang et privilégie le pseudo sans suffixe de faction pendant la course.

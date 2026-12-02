@@ -1,5 +1,6 @@
 import {teamModes,assignTeam} from './team-rules.mjs';
-import {capacity,newSeries,settleSeries,concedeSeries} from './series.mjs';
+import {randomInt} from 'node:crypto';
+import {capacity,newSeries,seriesStarter,settleSeries,concedeSeries} from './series.mjs';
 import './garage-assets.js';
 import './palette.js';
 import { racer, play, courseFor,seasonCourses, advanceTurn, forfeitRace, initRelay } from './game.mjs';
@@ -43,6 +44,11 @@ function resetDriver(driver,index,room) {
   return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,faction:driver.faction,team:driver.team,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
+function randomStart(room){
+  const first=randomInt(room.players.length);
+  if(room.series)room.series.firstStarter=first;
+  room.turn=first;room.roundStart=first;
+}
 async function selectEquipment(store,user,vehicle){if(!user)return null;const data=await store.garage(user.id);if(vehicle&& !RaceGarage.available('vehicle',vehicle,data.progress.level,data.unlocks))throw new GameError('Véhicule verrouillé ou inconnu.',403);return {...data.equipment,...(vehicle?{vehicle}:{})};}
 const turnMs=room=>room.deferred?room.turnHours*3600000:25000;
 function expireDeferred(room,now){
@@ -162,7 +168,8 @@ export async function api(request, store, user=null) {
         if(room.teamMode&&(room.players.length!==4||[0,1].some(t=>room.players.filter(p=>p.team===t).length!==2)))throw new GameError('Quatre pilotes sont nécessaires, deux par équipe.',409);
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
-        if(room.teamMode==='relay')initRelay(room);
+        randomStart(room);
+        if(room.teamMode==='relay')initRelay(room,randomInt(2));
         if(room.ranked){if(room.players.length!==capacity(room)||room.players.some(p=>!p.accountId))throw new GameError('Attends les '+capacity(room)+' pilotes du salon classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
       } else if (action === 'restart'||action==='rematch-decline') {
         settleSeries(room);
@@ -173,7 +180,7 @@ export async function api(request, store, user=null) {
         if(room.series&&!room.series.complete){
           if(action==='rematch-decline'){concedeSeries(room,you);}
           else{const series=room.series;if(!series.ready.includes(you))series.ready.push(you);
-            if(eligible.every(i=>series.ready.includes(i))){room.players=room.players.map((driver,index)=>resetDriver(driver,index,room));uniqueColors(room);series.ready=[];Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:series.played%2,roundStart:series.played%2,round:1,winners:[],replay:[],lastLap:null,rematch:null});}
+            if(eligible.every(i=>series.ready.includes(i))){room.players=room.players.map((driver,index)=>resetDriver(driver,index,room));uniqueColors(room);series.ready=[];Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:seriesStarter(series),roundStart:seriesStarter(series),round:1,winners:[],replay:[],lastLap:null,rematch:null});}
           }
         }else if(action==='rematch-decline'){
           if(!room.rematch||room.rematch.declined!==undefined)throw new GameError('Aucune proposition active.',409);
@@ -188,7 +195,8 @@ export async function api(request, store, user=null) {
             uniqueColors(room);
             if(room.series)room.series=newSeries();
             Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,roundStart:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
-            if(room.teamMode){room.teamResult=null;if(room.teamMode==='relay')initRelay(room);}
+            randomStart(room);
+            if(room.teamMode){room.teamResult=null;if(room.teamMode==='relay')initRelay(room,randomInt(2));}
             if(room.ranked){room.ratingMatch=room.raceId;room.ratingResult=null;}
           }
         }

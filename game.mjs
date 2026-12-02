@@ -398,7 +398,7 @@ function advanceTurn(room){
 
 // The relay uses the unchanged two-car physics engine; account seats stay separate.
 function relayEngine(room){
- return {...room,teamMode:null,players:room.relayCars,turn:room.players[room.turn]?.team??0,roundStart:0,replay:room.replay??[],lastLap:null,winners:[]};
+ return {...room,teamMode:null,players:room.relayCars,turn:room.players[room.turn]?.team??0,roundStart:room.relayRoundStart??0,replay:room.replay??[],lastLap:null,winners:[]};
 }
 function syncRelay(room,engine){
  for(const k of ['state','round','replay','byForfeit','forfeitProgress'])room[k]=engine[k];
@@ -416,10 +416,10 @@ function syncRelay(room,engine){
   room.winners=room.players.flatMap((p,i)=>!p.forfeit&&!p.teamEliminated&&(room.teamResult.draw||p.team===winner)?[i]:[]);
  }
 }
-function initRelay(room){
+function initRelay(room,firstTeam=0){
  room.relayDrivers=[0,1].map(t=>room.players.findIndex(p=>p.team===t));
  room.relayCars=room.relayDrivers.map((i,t)=>({...racer('Équipe '+(t===0?'A':'B'),null,t,courseFor(room)),color:room.players[i].color,equipment:room.players[i].equipment,shape:room.players[i].shape}));
- room.turn=room.relayDrivers[0];room.replay=[];room.lastLap=null;room.teamResult=null;
- syncRelay(room,{...relayEngine(room),turn:0,state:'racing',lastLap:null});
+ room.relayRoundStart=firstTeam;room.turn=room.relayDrivers[firstTeam];room.roundStart=room.turn;room.replay=[];room.lastLap=null;room.teamResult=null;
+ syncRelay(room,{...relayEngine(room),turn:firstTeam,state:'racing',lastLap:null});
 }
 export {initRelay,raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, staysInside, standings, colors};
