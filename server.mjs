@@ -109,6 +109,11 @@ const store={
   })
 };
 const files = new Map([
+  ['/pwa-client.js',['pwa-client.js','text/javascript']],
+  ['/share-client.js',['share-client.js','text/javascript']],
+  ['/app-icon-180.png',['app-icon-180.png','image/png']],
+  ['/app-icon-192.png',['app-icon-192.png','image/png']],
+  ['/app-icon-512.png',['app-icon-512.png','image/png']],
   ['/feedback.html',['feedback.html','text/html; charset=utf-8']],
   ['/master.html',['master.html','text/html; charset=utf-8']],
   ['/cinema.html',['cinema.html','text/html; charset=utf-8']],

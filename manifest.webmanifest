@@ -1,1 +1,31 @@
-{"name":"Raceapp","short_name":"Raceapp","id":"/","start_url":"/","display":"standalone","background_color":"#101b18","theme_color":"#101b18","icons":[{"src":"/app-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "name": "Raceapp",
+  "short_name": "Raceapp",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101b18",
+  "theme_color": "#101b18",
+  "icons": [
+    {
+      "src": "/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "scope": "/",
+  "description": "Course stratégique sur quadrillage, gratuite en Early Access. Solo, IA et multijoueur."
+}
