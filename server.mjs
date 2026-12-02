@@ -1,3 +1,4 @@
+import {setupEarlyAccess} from './early-access.mjs';
 import {setupFactions} from './factions.mjs';
 import {setupRanking} from './ranking.mjs';
 import {setupAchievements,addEvent,evaluateAchievements} from './achievements.mjs';
@@ -33,6 +34,7 @@ await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_code ON async_members
 await db.exec('CREATE INDEX IF NOT EXISTS async_members_by_owner ON async_members(owner,active,updated)');
 const circuits=await catalogue(db);
 await loadBundledCircuits(db,circuits);
+const earlyAccess=await setupEarlyAccess(db,circuits);
 console.log('Raceapp storage: '+db.kind);
 async function updateMembership(tx,room){
  if(!room.deferred)return;
@@ -107,6 +109,15 @@ const store={
   })
 };
 const files = new Map([
+  ['/feedback.html',['feedback.html','text/html; charset=utf-8']],
+  ['/master.html',['master.html','text/html; charset=utf-8']],
+  ['/cinema.html',['cinema.html','text/html; charset=utf-8']],
+  ['/screen-feedback.mjs',['screen-feedback.mjs','text/javascript']],
+  ['/screen-master.mjs',['screen-master.mjs','text/javascript']],
+  ['/screen-cinema.mjs',['screen-cinema.mjs','text/javascript']],
+  ['/cinema-core.mjs',['cinema-core.mjs','text/javascript']],
+  ['/beta.css',['beta.css','text/css']],
+  ['/cinema.css',['cinema.css','text/css']],
   ['/factions.html',['factions.html','text/html; charset=utf-8']],
   ['/screen-factions.mjs',['screen-factions.mjs','text/javascript']],
   ['/team-rules.mjs',['team-rules.mjs','text/javascript']],
@@ -195,10 +206,11 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/factions')response=await factions.route(request,user);
+      if(['/api/beta','/api/feedback','/api/master','/api/master/cinema'].includes(url.pathname))response=await earlyAccess.route(request,user,url.pathname);
+      else if(url.pathname==='/api/factions')response=await factions.route(request,user);
       else if(url.pathname==='/api/ranking')response=await ranking.route(request,user);
       else if(url.pathname==='/api/achievements')response=await achievements.route(request,user);
-      else if(url.pathname==='/api/presence')response=await presence.route(request,user);
+      else if(url.pathname==='/api/presence'){response=await presence.route(request,user);if(response.ok&&user)try{await earlyAccess.activity(user);}catch(e){console.error('Beta activity:',e.message);}}
       else if(url.pathname==='/api/garage')response=await garage.route(request,user);
       else if(url.pathname==='/api/invitations')response=await invitations.route(request,user);
       else if(url.pathname==='/api/friends')response=await friends.route(request,user);

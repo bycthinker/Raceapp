@@ -1,6 +1,8 @@
 export async function mount(scope){
  const {document,signal,setInterval}=scope;
- await RaceProfile.ready;if(signal.aborted||!RaceProfile.user)return;
+ await RaceProfile.ready;if(signal.aborted)return;
+ try{const beta=await RaceProfile.request('/api/beta');if(signal.aborted)return;document.getElementById('master-link').hidden=!beta.master;const list=document.getElementById('beta-announcements');for(const a of beta.announcements){const p=document.createElement('p');p.textContent=a.title+' — '+a.message;list.append(p);}}catch{}
+ if(!RaceProfile.user)return;
  const panel=document.getElementById('home-friends'),list=document.getElementById('home-friend-list'),heading=document.getElementById('home-friend-count');
  panel.hidden=false;
  let pending=false;
