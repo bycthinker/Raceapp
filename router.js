@@ -1,6 +1,6 @@
 import {createScope} from '/screen-scope.js';
 const routes=new Map([['/','index'],['/index.html','index'],['/local.html','local'],['/online','online'],['/online.html','online'],['/atelier','atelier'],['/atelier.html','atelier'],['/tutorial','tutorial'],['/tutorial.html','tutorial'],['/stats','stats'],['/stats.html','stats'],['/compte','compte'],['/compte.html','compte'],['/garage','garage'],['/garage.html','garage'],['/achievements.html','achievements'],['/ranking.html','ranking'],['/factions.html','factions'],['/feedback.html','feedback'],['/master.html','master'],['/cinema.html','cinema']]);
-const modules={feedback:()=>import('/screen-feedback.mjs?v=09171'),master:()=>import('/screen-master.mjs?v=09171'),cinema:()=>import('/screen-cinema.mjs?v=09171'),factions:()=>import('/screen-factions.mjs?v=09171'),ranking:()=>import('/screen-ranking.mjs?v=09171'),index:()=>import('/screen-home.mjs?v=09171'),achievements:()=>import('/screen-achievements.mjs?v=09171'),garage:()=>import('/screen-garage.mjs?v=09171'),local:()=>import('/screen-local.mjs?v=09171'),online:()=>import('/screen-online.mjs?v=09171'),atelier:()=>import('/screen-atelier.mjs?v=09171'),tutorial:()=>import('/screen-tutorial.mjs'),compte:()=>import('/screen-compte.mjs?v=09171')};
+const modules={feedback:()=>import('/screen-feedback.mjs?v=09172'),master:()=>import('/screen-master.mjs?v=09172'),cinema:()=>import('/screen-cinema.mjs?v=09172'),factions:()=>import('/screen-factions.mjs?v=09172'),ranking:()=>import('/screen-ranking.mjs?v=09172'),index:()=>import('/screen-home.mjs?v=09172'),achievements:()=>import('/screen-achievements.mjs?v=09172'),garage:()=>import('/screen-garage.mjs?v=09172'),local:()=>import('/screen-local.mjs?v=09172'),online:()=>import('/screen-online.mjs?v=09172'),atelier:()=>import('/screen-atelier.mjs?v=09172'),tutorial:()=>import('/screen-tutorial.mjs'),compte:()=>import('/screen-compte.mjs?v=09172')};
 const status=document.getElementById('shell-status');
 let active=null,sequence=0,styles=[],current=new URL(location.href),loading=false;
 function publicURL(value){const url=new URL(value,location.href);if(url.origin!==location.origin)return null;if(url.pathname.startsWith('/_view/'))url.pathname=url.pathname.slice(6);return routes.has(url.pathname)?url:null;}
@@ -14,14 +14,14 @@ async function navigate(value,{replace=false,pop=false}={}){
    if(!response.ok)throw Error('Écran indisponible');
    const parsed=new DOMParser().parseFromString(await response.text(),'text/html');
    const screenModule=modules[key]?await modules[key]():null;
-   const pad=await import('/screen-pad.mjs?v=09171');
+   const pad=await import('/screen-pad.mjs?v=09172');
    if(id!==sequence)return false;
    active?.dispose();active=null;
    for(const style of styles)style.remove();styles=[];
    const waits=[];
    for(const node of parsed.querySelectorAll('style,link[rel="stylesheet"]')){
      const style=document.importNode(node,true);
-     if(style.tagName==='LINK'){const cssURL=new URL(node.getAttribute('href'),location.origin+'/');cssURL.searchParams.set('v','09171');style.href=cssURL.href;waits.push(new Promise(resolve=>{style.onload=style.onerror=resolve;setTimeout(resolve,2000);}));}
+     if(style.tagName==='LINK'){const cssURL=new URL(node.getAttribute('href'),location.origin+'/');cssURL.searchParams.set('v','09172');style.href=cssURL.href;waits.push(new Promise(resolve=>{style.onload=style.onerror=resolve;setTimeout(resolve,2000);}));}
      document.head.append(style);styles.push(style);
    }
    if(!pop&&href(url)!==href(new URL(location.href)))history[replace?'replaceState':'pushState']({raceapp:true},'',href(url));

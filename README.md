@@ -160,3 +160,6 @@ Déployer sur Render, puis ouvrir /master.html connecté au compte propriétaire
 
 ## 0.9.17.1 — partager et installer
 Accueil public : partage natif si disponible, repli WhatsApp/e-mail/copier le lien, URL racine uniquement sans code de salon ni identifiant. Installation PWA : écoute globale de beforeinstallprompt et appinstalled, enregistrement du service worker indépendant des notifications, manifeste avec icônes PNG 192/512 et Apple 180, aide iOS/Android/PC/Mac. Détection du mode autonome, pas de fausse confirmation d'installation persistante. L'installation ne fournit pas de mode hors ligne. Aperçu Open Graph configuré pour le domaine Render actuel (à modifier si domaine personnalisé). Tester les prompts et l'installation sur vrais appareils.
+
+## 0.9.17.2 — accueil plus compact
+Le bouton d’installation disparaît en mode autonome ou après détection d’installation dans la session. Le partage natif ne déplie plus le panneau, même en cas d’annulation. Le repli compact WhatsApp/e-mail/copier reste disponible si le partage natif n’est pas utilisable. Le lien brut apparaît uniquement si la copie automatique échoue.

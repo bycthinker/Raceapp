@@ -44,28 +44,33 @@ function setupDistribution(document,signal){
  }
  function update(){
   const state=RaceInstall.state();
-  el('install-label').textContent=state.installed?'Application installée':'Installer l’application';
-  el('install-title').textContent=state.installed?'Raceapp est installé':'Installer Raceapp';
-  el('install-description').textContent=state.installed?'Ouvre Raceapp depuis son icône pour jouer sans la barre d’adresse du navigateur.':'Suis les étapes adaptées à ton appareil :';
-  el('install-steps').hidden=state.installed;el('install-browser-note').hidden=state.installed;
-  steps(el('install-steps'),state.installed?[]:RaceInstall.guidance());
+  installBtn.hidden=state.installed;
+  if(state.installed){panel('install',false);return;}
+  el('install-description').textContent='Suis les étapes adaptées à ton appareil :';
+  steps(el('install-steps'),RaceInstall.guidance());
  }
  RaceInstall.subscribe(update,signal);
  shareBtn.onclick=async()=>{
-  status.textContent='';panel('install',false);
+  status.textContent='';panel('install',false);el('share-url').hidden=true;
   if(!sharePanel.hidden){panel('share',false);return;}
-  const result=await RaceShare.share(data);if(signal.aborted)return;
-  if(result==='manual')panel('share',true);
-  else if(result==='shared'){status.textContent='Lien transmis au menu de partage.';panel('share',true);}
-  else if(result==='cancelled')panel('share',true);
+  shareBtn.disabled=true;
+  try{
+   const result=await RaceShare.share(data);if(signal.aborted)return;
+   // Native share already supplies the system menu. Cancelling leaves the home unchanged.
+   panel('share',result==='manual');
+  }finally{if(!signal.aborted)shareBtn.disabled=false;}
  };
- el('share-copy').onclick=async()=>{const copied=await RaceShare.copy(data);if(signal.aborted)return;if(copied)status.textContent='Lien copié !';else{el('share-url').focus();el('share-url').select();status.textContent='Sélectionne et copie le lien manuellement.';}};
+ el('share-copy').onclick=async()=>{
+  const copied=await RaceShare.copy(data);if(signal.aborted)return;
+  if(copied){panel('share',false);shareBtn.focus();status.textContent='Lien copié !';}
+  else{el('share-url').hidden=false;el('share-url').focus();el('share-url').select();status.textContent='Copie le lien manuellement.';}
+ };
  installBtn.onclick=async()=>{
-  status.textContent='';panel('share',false);
+  status.textContent='';panel('share',false);el('share-url').hidden=true;
   if(!installPanel.hidden){panel('install',false);return;}
   const result=await RaceInstall.install();if(signal.aborted)return;
-  if(result==='accepted'||result==='installed'){update();panel('install',result==='installed');status.textContent=result==='accepted'?'Installation acceptée par le navigateur. Vérifie la présence de Raceapp dans tes applications.':'Raceapp est déjà ouvert comme application ou installé dans cette session.';}
-  else if(result==='manual'){update();panel('install',true);}
-  else status.textContent='Installation annulée. Tu peux réessayer depuis le menu de ton navigateur.';
+  if(result==='accepted'||result==='installed'){update();panel('install',false);}
+  else if(result==='manual'){update();if(!installBtn.hidden)panel('install',true);}
+  else status.textContent='Installation annulée.';
  };
 }
