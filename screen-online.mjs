@@ -38,9 +38,15 @@ function setupPilotUI(){
 setupPilotUI();
 const trackPicker=byId('track');let rotation=await fillCoursePicker(trackPicker);if(signal.aborted)return;
 trackPicker.addEventListener('change',()=>render());
-const rankedPicker=byId('ranked-mode'),rankedFilter=byId('ranked-filter'),rankedConsent=byId('ranked-consent');
+const rankedPicker=byId('ranked-mode'),rankedFilter=byId('ranked-filter'),rankedConsent=byId('ranked-consent'),teamPicker=byId('team-mode');
+if(['team','relay'].includes(params.get('team')))teamPicker.value=params.get('team');
 let previousPublic=byId('public-room').checked;
 function updateRankedSettings(){
+ const team=teamPicker.value!=='individual';
+ rankedPicker.disabled=team;if(team)rankedPicker.value='casual';
+ byId('team-mode-help').hidden=!team;byId('team-mode-help').textContent=teamPicker.value==='relay'?'Deux voitures, quatre pilotes. Passage du volant après le premier tour.':'Quatre voitures, deux équipes. Classement cumulé 4 / 3 / 2 / 1 points.';
+ byId('lap-goal').disabled=teamPicker.value==='relay';if(teamPicker.value==='relay')byId('lap-goal').value='2';
+ byId('series-setting').hidden=deferred||team;if(team)byId('best-of').value='1';
  const ranked=rankedPicker.value==='ranked';
  byId('ranked-help').hidden=!ranked;
  const series=!deferred&&byId('best-of').value==='3';const size=byId('ranked-size');byId('ranked-size-setting').hidden=!ranked||series;size.disabled=series;
@@ -51,7 +57,7 @@ function updateRankedSettings(){
  if(ranked&&trackPicker.selectedOptions[0]?.disabled){const option=[...trackPicker.options].find(o=>!o.disabled);if(option)trackPicker.value=option.value;}
 }
 if(params.get('ranked')==='1'&&member){rankedPicker.value='ranked';rankedFilter.value='ranked';}
-rankedPicker.onchange=()=>{updateRankedSettings();render();};
+rankedPicker.onchange=()=>{updateRankedSettings();render();};teamPicker.onchange=()=>{updateRankedSettings();render();};
 byId('best-of').addEventListener('change',updateRankedSettings);
 byId('public-room').onchange=()=>{previousPublic=byId('public-room').checked;};
 rankedFilter.onchange=()=>void listRooms();
@@ -76,7 +82,7 @@ for(const tab of ['create','join','mine'])byId('tab-'+tab).onclick=()=>switchEnt
 function modeUI(){
  byId('online-title').textContent=deferred?'Course en différé':'Course en ligne';
  byId('async-settings').hidden=!deferred||!member;
- byId('my-async').hidden=!deferred||!member;byId('my-direct').hidden=deferred||!member;byId('series-setting').hidden=deferred;
+ byId('my-async').hidden=!deferred||!member;byId('my-direct').hidden=deferred||!member;byId('series-setting').hidden=deferred||teamPicker.value!=='individual';
  byId('online-rule').textContent=deferred?'2 à 4 pilotes · Chaque coup est sauvegardé.':'2 à 4 joueurs · 25 secondes par déplacement';
  if(deferred&&!member){byId('online-profile').textContent='Connecte-toi pour jouer en différé.';entry.querySelector('[value="join"]').hidden=true;byId('public-browser').hidden=true;}
  else {entry.querySelector('[value="join"]').hidden=false;byId('public-browser').hidden=false;}
@@ -127,6 +133,7 @@ function setRoom(next) {
   if (room?.revision !== next.revision) selected = null;
   if (room?.state !== next.state || room?.turn !== next.turn || room?.round !== next.round) camera = null;
   if (room?.state !== 'racing' && next.state === 'racing') {pinchSize=null;zoom=matchMedia('(max-width: 680px)').matches ? 3 : 0;}
+  if(room?.code!==next.code)inviteLoaded=false;
   room = next;
   deferred=Boolean(next.deferred);modeUI();
   lastChoicePress = null;
@@ -194,7 +201,7 @@ async function listRooms(){
     const data=await request(deferred?'?mode=async':'',undefined,null);
     if(room||signal.aborted)return;
     const existing=new Map([...list.children].map(node=>[node.dataset.code,node]));
-    for(const r of data.rooms.filter(r=>(member||!r.ranked)&&(rankedFilter.value==='all'||(rankedFilter.value==='ranked')===Boolean(r.ranked)))){
+    for(const r of data.rooms.filter(r=>(member||!r.ranked&&!r.teamMode)&&(rankedFilter.value==='all'||(rankedFilter.value==='ranked')===Boolean(r.ranked)))){
       let row=existing.get(r.code);
       if(!row){
         row=document.createElement('div');row.className='public-room-row';row.dataset.code=r.code;
@@ -205,7 +212,7 @@ async function listRooms(){
       }
       existing.delete(r.code);
       row.querySelector('strong').textContent=r.circuit+' · '+r.host;
-      row.querySelector('small').textContent=(r.ranked?'Classée · ':'Amicale · ')+r.players+'/'+r.capacity+' pilotes · '+(r.bestOf===3?'Meilleur des 3 · ':'')+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
+      row.querySelector('small').textContent=(r.teamMode==='relay'?'Relais · ':r.teamMode==='team'?'2 contre 2 · ':'')+(r.ranked?'Classée · ':'Amicale · ')+r.players+'/'+r.capacity+' pilotes · '+(r.bestOf===3?'Meilleur des 3 · ':'')+r.lapGoal+' tour'+(r.lapGoal>1?'s':'')+(deferred?' · '+r.turnHours+' h/coup':'');
       row.querySelector('button').disabled=pending;
     }
     for(const node of existing.values())node.remove();
@@ -226,7 +233,7 @@ async function listMine(){
    for(const r of sorted){
      const row=document.createElement('div');row.className='public-room-row'+(r.yourTurn?' async-your-turn':'');
      const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),open=document.createElement('button');
-     title.textContent=r.circuit+' · '+(r.ranked?'Classée · ':'Amicale · ')+r.code;
+     title.textContent=r.circuit+' · '+(r.teamMode==='relay'?'Relais · ':r.teamMode==='team'?'2 contre 2 · ':'')+(r.ranked?'Classée · ':'Amicale · ')+r.code;
      const state=r.forfeit?'Forfait':r.state==='finished'?'Terminée':r.state==='lobby'?'En attente de joueurs':r.yourTurn?'À TON TOUR':'Au tour de '+r.activeName;
      meta.textContent=state+' · '+r.players+' pilotes · '+(r.state==='racing'?'Manche '+r.round+' · '+new Date(r.deadline).toLocaleString('fr-BE') :r.turnHours+' h/coup');
      open.type='button';open.textContent=r.yourTurn?'Jouer mon coup':'Ouvrir';
@@ -455,7 +462,7 @@ function drawSurface(course, target = board) {
   });
 }
 
-function pilotColor(index){return room?.players?.[index]?.color || colors[index];}
+function pilotColor(index){const p=room?.players?.[index];return room?.teamMode==='relay'&&room.relayCars?room.relayCars[p?.team]?.color||p?.color||colors[index]:p?.color||colors[index];}
 function pilotMarker(driver,index,active){
   const r=driver === active ? .37 : .29;
   const attrs={fill:pilotColor(index),stroke:'#102029','stroke-width':.09};
@@ -517,6 +524,7 @@ function draw(active, choices) {
     startingPositions.forEach(([cx,cy],i) => svg('circle',{cx,cy,r:.25,fill:colors[i],opacity:.6}));
   }
   drivers.forEach((driver,index) => {
+    if(driver.relayInactive)return;
     const trail = driver.trail.slice(driver.lapTrailStart ?? 0);
     const visibleLine = driver.lapOrigin ? [driver.lapOrigin,...trail] : trail;
     RaceGarage.trail(board,visibleLine.map(point=>point.join(',')).join(' '),pilotColor(index),driver.equipment?.trail??'classic');
@@ -525,8 +533,8 @@ function draw(active, choices) {
     }
   });
   drivers.forEach((driver,index) => {
-    if(driver.forfeit)return;
-    pilotMarker(driver,index,active);
+    if(driver.forfeit||driver.relayInactive||driver.teamEliminated)return;
+    pilotMarker(room?.relayCars?{...driver,equipment:room.relayCars[driver.team].equipment,shape:room.relayCars[driver.team].shape}:driver,index,active);
   });
   if (active && selected && choices.some(m=>!m.blocked && m.x===selected.x && m.y===selected.y)) {
     svg('line',{class:'pad-line',x1:active.x,y1:active.y,x2:selected.x,y2:selected.y,
@@ -594,6 +602,7 @@ function drawMinimap(course) {
   svg('path',{d:outline,fill:'#627473','fill-rule':'evenodd',stroke:'#92a09c','stroke-width':.28},map);
   svg('rect',{id:'map-frame',fill:'#e7f5ef','fill-opacity':.10,stroke:'#e7f5ef','stroke-width':.45},map);
   room.players.forEach((player,index) => {
+    if(player.relayInactive||player.teamEliminated)return;
     svg('circle',{id:'map-car-'+index,cx:player.x,cy:player.y,r:index === room.turn ? 1.05 : .77,
       fill:pilotColor(index),stroke:'#152729','stroke-width':.24},map);
   });
@@ -628,7 +637,7 @@ function drawFormulaCar(parent, color) {
 let replayRun = null;
 function replayAvailable() {
   return room?.state === 'finished' && room.replay?.length > 0 &&
-    room.replay.length === room.players.reduce((total,player) => total+player.trail.length-1,0);
+    room.replay.length === room.players.filter(p=>!p.relayInactive).reduce((total,player) => total+player.trail.length-1,0);
 }
 
 function updateReplayControls() {
@@ -707,11 +716,12 @@ function playFinishedReplay() {
     if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
     const winners=race.winners||[];
     const perspective=race.you;
-    const tied=winners.length>1;
+    const tied=race.teamMode?Boolean(race.teamResult?.draw):winners.length>1;
     const outcome=!winners.length?'draw':perspective===null?(tied?'draw':'win'):!winners.includes(perspective)?'loss':tied?'draw':'win';
     globalThis.RaceAudio?.result(outcome);
     overlay.dataset.outcome=outcome;
     RaceReward.recap(content,race,standings(race),perspective);
+    if(race.teamMode){const line=document.createElement('p');line.className='elo-finish';const result=race.teamResult;line.textContent=(result?.winner==null?(result?.draw?'Égalité des équipes':'Aucun vainqueur'):'Équipe '+(result.winner===0?'A':'B')+' victorieuse')+(result?.score?' · '+result.score.join(' — '):'');content.append(line);}
     if(race.ranked){const line=document.createElement('p');line.className='elo-finish';const change=race.ratingResult?.changes[race.you];if(change){line.textContent=(race.players.length>2&&change.place?'Place '+change.place+'/'+race.players.length+' · ':'')+'ELO · '+change.before+' → '+change.after+' ('+(change.delta>0?'+':'')+change.delta+')';line.classList.add(change.delta>0?'elo-positive':change.delta<0?'elo-negative':'elo-neutral');}else line.textContent=race.series&&!race.series.complete?'Match classé · Elo attribué à la fin de la série':'Match classé · Résultat Elo indisponible';content.append(line);}
     if(race.series){const score=document.createElement('p');score.className='series-score';score.textContent=(race.series.complete?'Série terminée':'Meilleur des 3')+' · '+race.players.map((p,i)=>p.name+' '+race.series.score[i]).join(' — ');content.append(score);}
     if(outcome==='win')finishCelebration(overlay,reduced);
@@ -800,8 +810,9 @@ function startReplay() {
   drawSurface(courseFor(room),scene);
   const finishLine=RaceAtelier.gateView(finish).stripe();
   svg('line',{...finishLine,stroke:'#f2eee2','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
-  const players = room.players;
-  const cars = players.map((player,index) => player.equipment?.vehicle&&!RaceGarage.isShape(player.equipment.vehicle)?RaceGarage.car(scene,player.equipment.vehicle,pilotColor(index)):drawFormulaCar(scene,pilotColor(index)));
+  const indexes=room.players.flatMap((p,i)=>p.relayInactive?[]:[i]);
+  const players=indexes.map(i=>room.relayCars?.[room.players[i].team]??room.players[i]);
+  const cars = players.map((player,index) => player.equipment?.vehicle&&!RaceGarage.isShape(player.equipment.vehicle)?RaceGarage.car(scene,player.equipment.vehicle,pilotColor(indexes[index])):drawFormulaCar(scene,pilotColor(indexes[index])));
   const paths = players.map(player => makeReplayPath(player.trail));
   const moves = Math.max(...paths.map(path => path.moves));
   const duration = Math.max(1400,Math.min(16000,moves*235));
@@ -814,7 +825,7 @@ function startReplay() {
     const {x,y,heading} = path.pose(time,headings[index]);
     headings[index] = heading;
     cars[index].setAttribute('transform',`translate(${x} ${y}) rotate(${heading}) scale(1.55)`);
-    const dot = byId('map-car-'+index);
+    const dot = byId('map-car-'+indexes[index]);
     dot?.setAttribute('cx',x);
     dot?.setAttribute('cy',y);
   }
@@ -872,7 +883,7 @@ function layoutRaceControls(racing) {
 }
 
 function render() {
-  byId('forfeit').hidden=room?.state!=='racing'||room.players[room.you]?.forfeit;
+  byId('forfeit').hidden=room?.state!=='racing'||room.players[room.you]?.forfeit||room.players[room.you]?.teamEliminated;
   if(room&&!room.deferred)recordRace(room,'En direct',[room.you]);
   entry.hidden = Boolean(room);
   document.querySelector('.circuit').hidden=!room&&entryTab!=='create';
@@ -895,11 +906,12 @@ function render() {
   draw(active,choices);
   updateReplayControls();
   updateClock();
-  if (!room){byId('series-score').hidden=true;byId('ranked-room-status').hidden=true;return;}
+  if (!room){byId('team-room-status').hidden=true;byId('series-score').hidden=true;byId('ranked-room-status').hidden=true;return;}
   byId('display-code').textContent = room.code;
+  const teamStatus=byId('team-room-status');teamStatus.hidden=!room.teamMode;teamStatus.textContent=room.teamMode?(room.teamMode==='relay'?'Relais':'2 contre 2')+' · Équipe '+(room.players[room.you]?.team===0?'A':'B')+(room.teamResult?.score?' · '+room.teamResult.score.join(' — '):''):'';
   const ratedStatus=byId('ranked-room-status');ratedStatus.hidden=false;ratedStatus.textContent=room.ranked?'◆ Course classée · Elo': 'Partie amicale · sans Elo';if(room.ranked&&room.ratingResult){const delta=room.ratingResult.changes[room.you]?.delta??0;ratedStatus.textContent+=' · '+(delta>0?'+':'')+delta+' Elo';}
   const inv=byId('invite-friends');
-  inv.hidden=!(member&&!room.ranked&&room.state==='lobby'&&room.players.length<(room.series?2:4));
+  inv.hidden=!(member&&!room.ranked&&room.state==='lobby'&&room.players.length<(room.series?2:4)&&(!room.teamMode||room.players.filter(p=>p.team===room.players[room.you]?.team).length<2));
   if(!inv.hidden)void loadInviteFriends();
   renderRematch();
   const score=byId('series-score');score.hidden=!room.series;if(room.series){const series=room.series;score.textContent=(series.complete?(series.winner===null?'Série nulle':room.players[series.winner]?.name+' remporte la série'):'Course '+Math.min(3,series.played+(room.state==='finished'?0:1))+'/3')+' · '+room.players.map((p,i)=>p.name+' '+series.score[i]).join(' — ');}
@@ -919,7 +931,7 @@ function render() {
     const marker = document.createElement('i');
     marker.style.backgroundColor = pilotColor(index);
     const name = document.createElement('span');
-    name.textContent = player.name+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
+    name.textContent = (room.teamMode?'['+(player.team===0?'A':'B')+'] ':'')+player.name+(player.faction?' · '+({apex:'Apex',inferno:'Inferno',vortex:'Vortex',phantom:'Phantom'}[player.faction]||''):'')+(player.relayInactive&&room.state==='racing'?(player.relayDone?' · Relais transmis':' · Relais en attente'):'')+(player.forfeit?' · Forfait':(player.exits??(player.hadExit?1:0))>=3?' · Déclassé':'');
     const speed = document.createElement('span');
     speed.textContent = room.state === 'lobby' ? (index === room.host ? 'Hôte' : player.member?'Pilote':'Invité') :
       'Vitesse '+(player.recovery ? 1 : Math.max(Math.abs(player.vx),Math.abs(player.vy)));
@@ -960,12 +972,12 @@ function render() {
     primaryAction = action;
   };
   if (room.state === 'lobby') {
-    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.series?2:room.ranked?(room.rankedSize??2):4);
-    hint.textContent = room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
-    if (room.you === room.host) showButton('Lancer la course','start',room.players.length < (room.ranked?(room.series?2:room.rankedSize??2):2));
+    status.textContent = room.players.length+' joueur'+(room.players.length === 1 ? '' : 's')+' sur '+(room.teamMode?4:room.series?2:room.ranked?(room.rankedSize??2):4);
+    hint.textContent = room.teamMode?'Deux pilotes par équipe · départ à quatre.':room.you === room.host ? 'Envoie le lien à tes adversaires. Dès qu’une personne a rejoint, tu peux lancer la course.' : 'En attente du départ.';
+    if (room.you === room.host) showButton('Lancer la course','start',room.players.length < (room.teamMode?4:room.ranked?(room.series?2:room.rankedSize??2):2));
   } else if (room.state === 'finished') {
     const names = room.winners.map(index => room.players[index].name).join(' et ');
-    status.textContent = room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
+    status.textContent = room.teamMode?(room.teamResult?.winner==null?'Égalité des équipes':'Équipe '+(room.teamResult.winner===0?'A':'B')+' remporte la course') : room.winners.length > 1 ? 'Égalité · '+names : names+' remporte la course';
     const distance = Math.round((room.players[room.winners[0]]?.finish??0)*100)/100;
     if(!room.winners.length)status.textContent='Course terminée · Aucun vainqueur classé';
     hint.textContent = !room.winners.length?'Tous les pilotes restants sont déclassés.':room.byForfeit?'Victoire par forfait · '+(Math.round((room.forfeitProgress??0)*100))+' % parcourus.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
@@ -1005,7 +1017,7 @@ entry.addEventListener('submit',event => {
     if(member&&firstColor()){pilotPrefs=await RaceProfile.request('/api/garage',{action:'color',color:colorPicker.value});byId('pilot-color-setting').hidden=true;}
     else if(!member&&firstColor()){RaceGarage.saveGuestColor(colorPicker.value);byId('pilot-color-setting').hidden=true;}
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value),ranked:rankedPicker.value==='ranked',rankedSize:Number(byId('ranked-size').value),rankedConsent:rankedConsent.checked},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,deferred,turnHours:Number(byId('turn-hours').value),shape:RaceGarage.isShape(vehiclePicker.value)?vehiclePicker.value:'circle',...(member?{vehicle:vehiclePicker.value}:{}),color:colorPicker.value,bestOf:Number(byId('best-of').value),teamMode:teamPicker.value,ranked:rankedPicker.value==='ranked',rankedSize:Number(byId('ranked-size').value),rankedConsent:rankedConsent.checked},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });
@@ -1016,8 +1028,8 @@ async function loadInviteFriends(){
   if(inviteLoaded||inviteLoading||!member)return;
   inviteLoading=true;
   try{const data=await RaceProfile.request('/api/friends');if(signal.aborted)return;
-    const select=byId('invite-friend');select.replaceChildren(new Option('Choisir un ami',''),...data.friends.map(n=>new Option(n,n)));
-    if(data.friends.includes(inviteFriend))select.value=inviteFriend;
+    const select=byId('invite-friend');const names=new Set(data.friends);if(room?.teamMode){const f=await RaceProfile.request('/api/factions');for(const p of f.members)if(p.faction===f.me||p.looking===(room.deferred?'async':'direct'))names.add(p.name);}if(signal.aborted)return;select.replaceChildren(new Option('Choisir un pilote',''),...[...names].map(n=>new Option(n,n)));
+    if(names.has(inviteFriend))select.value=inviteFriend;
     inviteLoaded=true;
   }catch(e){if(!signal.aborted)byId('invite-feedback').textContent=e.message;}finally{inviteLoading=false;}
 }
@@ -1029,7 +1041,7 @@ byId('invite-send').onclick=async()=>{
 function renderRematch(){
  const panel=byId('rematch-panel'),yes=byId('rematch-yes'),no=byId('rematch-no'),status=byId('rematch-status');
  panel.hidden=!(room?.state==='finished'&&!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2);
- if(room?.ranked&&!room.series&&room.players.some(p=>p.forfeit))panel.hidden=true;
+ if((room?.ranked&&!room.series||room?.teamMode)&&room.players.some(p=>p.forfeit))panel.hidden=true;
  if(panel.hidden)return;
  if(room.series&&!room.series.complete){const series=room.series;status.textContent='Série en cours · '+series.ready.length+'/2 pilotes prêts';yes.textContent='Prêt pour la prochaine course';yes.disabled=pending||series.ready.includes(room.you);no.hidden=false;no.textContent='Abandonner la série';no.disabled=pending;return;}
  no.textContent='Refuser';

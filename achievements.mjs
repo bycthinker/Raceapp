@@ -31,6 +31,8 @@ const definitions=[
  ['local10','À plusieurs','Terminer 10 courses sur le même écran','local','local',10,'silver'],
  ['relay5','Esprit d’équipe','Terminer 5 relais locaux','local','relay',5,'silver'],
  ['architect','Architecte','Enregistrer un circuit valide dans l’atelier','creation','designs',1,'bronze'],
+ ['team10','Coéquipier fidèle','Terminer 10 courses 2 contre 2 en ligne','online','teamRaces',10,'silver','vehicle:team-gt'],
+ ['relayonline5','Passage de témoin','Terminer 5 relais en ligne','online','relayRaces',5,'gold','vehicle:relay-formula'],
  ['social5','Le paddock','Avoir 5 amis acceptés','creation','friends',5,'silver']
 ];
 export const achievementCatalogue=definitions.map(([id,name,description,category,metric,target,tier,reward])=>({id,name,description,category,metric,target,tier,reward:reward??null}));
@@ -77,7 +79,7 @@ export async function recordAchievementRace(tx,owner,race,mode,result,details){
  await evaluateAchievements(tx,owner,race);
 }
 export function achievementMetrics(history,events,friends){
- const m={finished:0,wins:0,live:0,async:0,clean:0,streak:0,seriesWins:0,sweeps:0,comebacks:0,aiWins:0,expert:0,solo:0,local:0,relay:0,designs:0,friends};
+ const m={finished:0,wins:0,live:0,async:0,clean:0,streak:0,seriesWins:0,sweeps:0,comebacks:0,aiWins:0,expert:0,solo:0,local:0,relay:0,designs:0,teamRaces:0,relayRaces:0,friends};
  for(const h of history){if(!['Gagnée','Perdue','Égalité'].includes(h.result))continue;m.finished++;
   if(h.mode==='Solo')m.solo++;if(h.mode==='Même écran')m.local++;if(h.mode==='Relais')m.relay++;
   if(h.mode==='En direct')m.live++;if(h.mode==='En différé')m.async++;
@@ -86,6 +88,7 @@ export function achievementMetrics(history,events,friends){
  let streak=0;
  for(const e of events){
   const d=JSON.parse(e.details);
+  if(e.kind==='team'){if(d.mode==='team')m.teamRaces++;if(d.mode==='relay')m.relayRaces++;continue;}
   if(e.kind==='design'){m.designs++;continue;}
   if(e.kind==='series'){if(d.won&&!d.reason){m.seriesWins++;if(d.score===2&&d.other===0)m.sweeps++;if(d.firstLost)m.comebacks++;}continue;}
   if(e.kind!=='race')continue;

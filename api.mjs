@@ -1,7 +1,8 @@
+import {teamModes,assignTeam} from './team-rules.mjs';
 import {capacity,newSeries,settleSeries,concedeSeries} from './series.mjs';
 import './garage-assets.js';
 import './palette.js';
-import { racer, play, courseFor,seasonCourses, advanceTurn, forfeitRace } from './game.mjs';
+import { racer, play, courseFor,seasonCourses, advanceTurn, forfeitRace, initRelay } from './game.mjs';
 
 class GameError extends Error {
   constructor(message, status = 400) {
@@ -39,7 +40,7 @@ function uniqueColors(room){
  for(const p of room.players){Object.assign(p,appearance(p.shape,p.color,used));used.push(p);}
 }
 function resetDriver(driver,index,room) {
-  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
+  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,faction:driver.faction,team:driver.team,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
 async function selectEquipment(store,user,vehicle){if(!user)return null;const data=await store.garage(user.id);if(vehicle&& !RaceGarage.available('vehicle',vehicle,data.progress.level,data.unlocks))throw new GameError('Véhicule verrouillé ou inconnu.',403);return {...data.equipment,...(vehicle?{vehicle}:{})};}
@@ -69,7 +70,7 @@ export async function api(request, store, user=null) {
       for(let r of await store.listMine(user.id)){
         r=await settle(r,store);if(!r)continue;
         const you=r.players.findIndex(p=>p.accountId===user.id);if(you<0||r.state==='closed')continue;
-        rooms.push({code:r.code,ranked:r.ranked===true,circuit:r.design?.name||courseFor(r).name,state:r.state,players:r.players.length,round:r.round,lapGoal:r.lapGoal,turnHours:r.turnHours,deadline:r.deadline,yourTurn:r.state==='racing'&&r.turn===you&&!r.players[you].forfeit,forfeit:Boolean(r.players[you].forfeit),activeName:r.players[r.turn]?.name});
+        rooms.push({code:r.code,ranked:r.ranked===true,teamMode:r.teamMode??null,circuit:r.design?.name||courseFor(r).name,state:r.state,players:r.players.length,round:r.round,lapGoal:r.lapGoal,turnHours:r.turnHours,deadline:r.deadline,yourTurn:r.state==='racing'&&r.turn===you&&!r.players[you].forfeit,forfeit:Boolean(r.players[you].forfeit),activeName:r.players[r.turn]?.name});
       }
       return json({rooms});
     }
@@ -80,7 +81,9 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize } = await request.json();
+      const { lapGoal,course="r10",shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize,teamMode } = await request.json();
+      const team=teamModes.includes(teamMode)?teamMode:null;
+      if(team&&ranked===true)throw new GameError('Les modes équipe sont amicals pour cette version.',409);
       const rated=ranked===true;
       const size=deferred!==true&&bestOf===3?2:[2,3,4].includes(rankedSize)?rankedSize:2;
       if(rated&&(publicRoom!==true||typeof course!=='string'||!(course==='r10'||course.startsWith('officiel-'))))throw new GameError('Les courses classées exigent un salon public et un circuit officiel.',400);
@@ -96,23 +99,24 @@ export async function api(request, store, user=null) {
         try{selected=courseFor({design})}catch(e){throw new GameError(e.message)}
       }else if(Object.hasOwn(seasonCourses,course)&&!design)selected=seasonCourses[course];
       else throw new GameError('Circuit inconnu.');
+      const faction=(await store.faction(user.id))?.faction??null;
       const newToken = crypto.randomUUID();
-      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
+      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,faction,...(team?{team:0}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
-        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,ranked:rated,...(rated?{rankedSize:size}:{}),...(deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
+        const room = { code:roomCode,deferred:deferred===true,turnHours:[1,12,24,48,72].includes(turnHours)?turnHours:24,public:publicRoom===true,ranked:rated,...(team?{teamMode:team}:{}),...(rated?{rankedSize:size}:{}),...(!team&&deferred!==true&&bestOf===3?{series:newSeries()}:{}),accountHost:true,course,...(design?{design}:{}),lapGoal:team==='relay'?2:lapGoal===2?2:1, revision:0, state:'lobby', turn:0, round:1, players:[player], winners:[] };
         if (await store.insert(room)) return json({ room:view(room,newToken), token:newToken },201);
       }
       throw new GameError('Création impossible. Réessaie.',503);
     }
     let room = code && await store.get(code);
     if (!room) throw new GameError('Salle introuvable.',404);
-    if((room.deferred||room.ranked)&&!user)throw new GameError(room.ranked?'Un compte est nécessaire pour jouer classé.':'Un compte est nécessaire pour jouer en différé.',401);
+    if((room.deferred||room.ranked||room.teamMode)&&!user)throw new GameError(room.ranked?'Un compte est nécessaire pour jouer classé.':room.teamMode?'Un compte est nécessaire pour jouer en équipe.':'Un compte est nécessaire pour jouer en différé.',401);
     if(room.deferred){room=await settle(room,store);if(!room)throw new GameError('Salle introuvable.',404);}
     if (!room.deferred && room.state === 'racing' && Date.now() >= room.deadline) {
       for(let i=0;i<128&&room.state==='racing'&&Date.now()>=room.deadline;i++){
-        if(room.ranked){const p=room.players[room.turn];p.missedTurns=(p.missedTurns||0)+1;if(p.missedTurns>=3)forfeitRace(room,room.turn);else advanceTurn(room);}else advanceTurn(room);
+        if(room.ranked||room.teamMode){const p=room.players[room.turn];p.missedTurns=(p.missedTurns||0)+1;if(p.missedTurns>=3)forfeitRace(room,room.turn);else advanceTurn(room);}else advanceTurn(room);
         room.deadline+=turnMs(room);
       }
       room.revision++;
@@ -135,8 +139,10 @@ export async function api(request, store, user=null) {
       if (room.state !== 'lobby' || room.players.length >= capacity(room)) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
       const { name,shape,color,vehicle,rankedConsent } = await request.json();
       if(room.ranked&&rankedConsent!==true)throw new GameError('Ce salon est classé. Coche l’accord Elo avant de rejoindre.',409);
+      const faction=user?(await store.faction(user.id))?.faction??null:null;
+      let team;if(room.teamMode){team=await store.invitedTeam(room,user.id);if(team!==undefined&&room.players.filter(p=>p.team===team).length>=2)throw new GameError('L’équipe qui t’a invité est déjà complète.',409);team??=assignTeam(room.players,faction);}
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,faction,...(room.teamMode?{team}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();
@@ -146,20 +152,23 @@ export async function api(request, store, user=null) {
         if(room.state==='lobby'){
           room.players.splice(you,1);
           room.players=room.players.map((p,i)=>resetDriver(p,i,room));
+          if(room.teamMode&&room.players.filter(p=>p.team===0).length===0){room.players.forEach(p=>p.team=1-p.team);}
           if(!room.players.length || hostSeat(room)<0)room.state='closed';
         }else if(room.state==='racing'){forfeitRace(room,you);}else if(room.state==='finished'&&room.series&&!room.series.complete){concedeSeries(room,you);}
       }else if (action === 'start') {
         if (you !== hostSeat(room) || room.state !== 'lobby' || room.players.length < 2) {
           throw new GameError('L’hôte peut lancer la course dès que deux joueurs sont prêts.',409);
         }
+        if(room.teamMode&&(room.players.length!==4||[0,1].some(t=>room.players.filter(p=>p.team===t).length!==2)))throw new GameError('Quatre pilotes sont nécessaires, deux par équipe.',409);
         uniqueColors(room);
         room.state = 'racing';room.raceId=crypto.randomUUID();room.started=Date.now();
+        if(room.teamMode==='relay')initRelay(room);
         if(room.ranked){if(room.players.length!==capacity(room)||room.players.some(p=>!p.accountId))throw new GameError('Attends les '+capacity(room)+' pilotes du salon classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
       } else if (action === 'restart'||action==='rematch-decline') {
         settleSeries(room);
         if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
         const eligible=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
-        if(room.ranked&&!room.series&&eligible.length!==capacity(room))throw new GameError('Crée un nouveau salon classé après un forfait.',409);
+        if((room.ranked&&!room.series||room.teamMode)&&eligible.length!==capacity(room))throw new GameError('Crée un nouveau salon classé après un forfait.',409);
         if(eligible.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
         if(room.series&&!room.series.complete){
           if(action==='rematch-decline'){concedeSeries(room,you);}
@@ -179,6 +188,7 @@ export async function api(request, store, user=null) {
             uniqueColors(room);
             if(room.series)room.series=newSeries();
             Object.assign(room,{raceId:crypto.randomUUID(),started:Date.now(),byForfeit:false,forfeitProgress:null,state:'racing',turn:0,roundStart:0,round:1,winners:[],replay:[],lastLap:null,rematch:null});
+            if(room.teamMode){room.teamResult=null;if(room.teamMode==='relay')initRelay(room);}
             if(room.ranked){room.ratingMatch=room.raceId;room.ratingResult=null;}
           }
         }
@@ -186,7 +196,7 @@ export async function api(request, store, user=null) {
         if (room.state !== 'racing' || room.turn !== you) throw new GameError('Attends ton tour.',409);
         const driver=room.players[you];
         if (!play(room,body.x,body.y)) throw new GameError('Ce déplacement est interdit.',409);
-        if(room.deferred||room.ranked)driver.missedTurns=0;
+        if(room.deferred||room.ranked||room.teamMode)driver.missedTurns=0;
       }
       if(room.state === 'racing' && !keepDeadline) room.deadline=Date.now()+turnMs(room);
     }

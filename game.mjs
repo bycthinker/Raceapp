@@ -1,3 +1,4 @@
+import {settleTeam} from './team-rules.mjs';
 
 import './atelier-core.js';
 const straightTrack = [
@@ -202,6 +203,7 @@ function finishWinners(room){
   return true;
 }
 function standings(room) {
+  if(room.teamMode==='relay'&&room.relayCars){const engine=relayEngine(room),rows=standings(engine);return rows.flatMap(row=>room.players.flatMap((p,i)=>p.team===row.index?[{...row,player:p,index:i}]:[]));}
   const sectors = courseFor(room).sectors ?? {paper:paperSectors,spa:spaSectors}[room.course];
   const order = room.players.map((player,index) => {
     const sector = player.checkpoint ?? 0;
@@ -273,6 +275,7 @@ function racer(name, token, index, course = straightCourse) {
 }
 
 function options(room) {
+  if(room.teamMode==='relay'&&room.relayCars)return options(relayEngine(room));
   const player = room.players[room.turn];
   const course = courseFor(room);
   const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
@@ -345,6 +348,7 @@ function countProgress(room, player, move, course) {
 }
 
 function play(room, x, y) {
+  if(room.teamMode==='relay'&&room.relayCars){const engine=relayEngine(room);if(!play(engine,x,y))return false;syncRelay(room,engine);return true;}
   const player = room.players[room.turn];
   const choices = options(room).filter(move => !move.blocked);
   const move = choices.find(choice => choice.x === x && choice.y === y);
@@ -365,6 +369,7 @@ function play(room, x, y) {
 }
 
 function forfeitRace(room,index){
+  if(room.teamMode==='relay'&&room.relayCars){const p=room.players[index];if(!p||p.forfeit||room.relayCars[p.team].forfeit||room.state!=='racing')return false;p.forfeit=true;const engine=relayEngine(room);forfeitRace(engine,p.team);syncRelay(room,engine);return true;}
   const driver=room.players[index];
   if(room.state!=='racing'||!driver||driver.forfeit)return false;
   driver.forfeit=true;
@@ -374,13 +379,15 @@ function forfeitRace(room,index){
     room.state='finished';room.winners=remaining.filter(i=>!disqualified(room.players[i]));room.byForfeit=true;
     room.forfeitProgress=remaining.length?raceProgress(room,room.players[remaining[0]]):0;
   }else if(room.turn===index) advanceTurn(room);
+  if(room.teamMode==='team'&&room.state==='finished')settleTeam(room,standings(room),disqualified);
   return true;
 }
 function advanceTurn(room){
+  if(room.teamMode==='relay'&&room.relayCars){const engine=relayEngine(room);advanceTurn(engine);syncRelay(room,engine);return;}
   do{
     room.turn=(room.turn+1)%room.players.length;
     if(room.turn===(room.roundStart??0)){
-      if(finishWinners(room))return;
+      if(finishWinners(room)){if(room.teamMode==='team')settleTeam(room,standings(room),disqualified);return;}
       room.round++;
     }
   }while(room.players[room.turn].forfeit);
@@ -389,4 +396,30 @@ function advanceTurn(room){
 
 
 
-export {raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, standings, colors};
+// The relay uses the unchanged two-car physics engine; account seats stay separate.
+function relayEngine(room){
+ return {...room,teamMode:null,players:room.relayCars,turn:room.players[room.turn]?.team??0,roundStart:0,replay:room.replay??[],lastLap:null,winners:[]};
+}
+function syncRelay(room,engine){
+ for(const k of ['state','round','replay','byForfeit','forfeitProgress'])room[k]=engine[k];
+ room.relayCars=engine.players;
+ if(engine.lastLap)room.lastLap={index:room.relayDrivers[engine.lastLap.index],laps:engine.lastLap.laps};
+ for(let t=0;t<2;t++){
+  const car=engine.players[t],seats=room.players.flatMap((p,i)=>p.team===t?[i]:[]);
+  room.relayDrivers[t]=seats[car.laps>=1?1:0];
+  for(const i of seats){const p=room.players[i];for(const k of ['x','y','vx','vy','recovery','exits','trail','finish','laps','checkpoint','lapTrailStart','lapOrigin','hadExit','exitEpisode'])p[k]=car[k];p.relayInactive=i!==room.relayDrivers[t];p.relayDone=car.laps>=1&&i===seats[0];p.teamEliminated=Boolean(car.forfeit);}
+ }
+ room.turn=room.relayDrivers[engine.turn];
+ if(engine.state==='finished'){
+  const winner=engine.winners.length===1?engine.winners[0]:null;
+  room.teamResult={winner,draw:engine.winners.length===2,score:null};
+  room.winners=room.players.flatMap((p,i)=>!p.forfeit&&!p.teamEliminated&&(room.teamResult.draw||p.team===winner)?[i]:[]);
+ }
+}
+function initRelay(room){
+ room.relayDrivers=[0,1].map(t=>room.players.findIndex(p=>p.team===t));
+ room.relayCars=room.relayDrivers.map((i,t)=>({...racer('Équipe '+(t===0?'A':'B'),null,t,courseFor(room)),color:room.players[i].color,equipment:room.players[i].equipment,shape:room.players[i].shape}));
+ room.turn=room.relayDrivers[0];room.replay=[];room.lastLap=null;room.teamResult=null;
+ syncRelay(room,{...relayEngine(room),turn:0,state:'racing',lastLap:null});
+}
+export {initRelay,raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, standings, colors};

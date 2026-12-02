@@ -1,4 +1,4 @@
-export const capacity=room=>room.series?.format===3?2:room.ranked?([2,3,4].includes(room.rankedSize)?room.rankedSize:2):4;
+export const capacity=room=>room.teamMode?4:room.series?.format===3?2:room.ranked?([2,3,4].includes(room.rankedSize)?room.rankedSize:2):4;
 export function newSeries(){return {format:3,score:[0,0],played:0,lastRace:null,complete:false,winner:null,ready:[]};}
 export function settleSeries(room){
  const s=room.series;if(!s||s.complete||room.state!=='finished'||!room.raceId||s.lastRace===room.raceId)return;

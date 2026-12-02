@@ -8,10 +8,17 @@ export async function setupInvitations(db){
  const enabled=()=>Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY&&process.env.VAPID_SUBJECT);
  const limits=new Map();
  function limited(id){const now=Date.now();if(limits.size>1000)for(const [k,v] of limits)if(v.until<now)limits.delete(k);let v=limits.get(id);if(!v||v.until<now){v={n:0,until:now+60000};limits.set(id,v);}return ++v.n>25;}
- function validRoom(r,sender,recipient){return r&&!r.ranked&&r.state==='lobby'&&r.players.length<(r.series?.format===3?2:4)&&r.players.some(p=>p.accountId===sender)&&!r.players.some(p=>p.accountId===recipient);}
+ function validRoom(r,sender,recipient){return r&&!r.ranked&&r.state==='lobby'&&r.players.length<(r.series?.format===3?2:4)&&r.players.some(p=>p.accountId===sender)&&(!r.teamMode||r.players.filter(p=>p.team===r.players.find(q=>q.accountId===sender)?.team).length<2)&&!r.players.some(p=>p.accountId===recipient);}
+ async function teammateAllowed(tx,room,sender,recipient){
+ if(!room?.teamMode)return false;
+ const a=await tx.get('SELECT faction FROM faction_members WHERE owner=$1',sender),b=await tx.get('SELECT faction FROM faction_members WHERE owner=$1',recipient);
+ if(a&&b&&a.faction===b.faction)return true;
+ const q=await tx.get('SELECT seen,mode FROM teammate_search WHERE owner=$1',recipient);
+ return Boolean(a&&b&&q&&Number(q.seen)>Date.now()-90000&&q.mode===(room.deferred?'async':'direct'));
+ }
  async function list(owner){
   const rows=await db.all("SELECT i.id,i.state,i.expires,i.sender,i.recipient,a.name,r.data FROM game_invites i JOIN accounts a ON a.id=i.sender JOIN rooms r ON r.code=i.code WHERE i.recipient=$1 AND i.expires>$2 AND i.state<>'declined' ORDER BY i.created DESC LIMIT 100",owner,Date.now());
-  return rows.flatMap(i=>{const room=JSON.parse(i.data);return validRoom(room,i.sender,i.recipient)?[{id:i.id,from:i.name,state:i.state,expires:Number(i.expires),deferred:Boolean(room.deferred),circuit:room.design?.name||courseFor(room).name||'Raceapp',lapGoal:room.lapGoal}]:[];});
+  return rows.flatMap(i=>{const room=JSON.parse(i.data);return validRoom(room,i.sender,i.recipient)?[{id:i.id,from:i.name,state:i.state,expires:Number(i.expires),deferred:Boolean(room.deferred),teamMode:room.teamMode??null,circuit:room.design?.name||courseFor(room).name||'Raceapp',lapGoal:room.lapGoal}]:[];});
  }
  return {async route(request,user){
   if(!user)return fail('Connecte-toi pour utiliser les invitations.',401);
@@ -29,8 +36,8 @@ export async function setupInvitations(db){
     await tx.run('UPDATE accounts SET name=name WHERE id=$1',low);
     await tx.run('UPDATE accounts SET name=name WHERE id=$1',high);
     const relation=await tx.get("SELECT state FROM friendships WHERE low_id=$1 AND high_id=$2",low,high);
-    if(relation?.state!=='accepted')return fail('Vous devez être amis.',403);
     const row=await tx.get('SELECT data FROM rooms WHERE code=$1',code),room=row&&JSON.parse(row.data);
+    if(relation?.state!=='accepted'&&!await teammateAllowed(tx,room,user.id,target.id))return fail('Vous devez être amis ou rechercher un coéquipier.',403);
     if(!validRoom(room,user.id,target.id))return fail('Ce salon ne peut plus recevoir ce pilote.',409);
     const old=await tx.get('SELECT state,expires FROM game_invites WHERE sender=$1 AND recipient=$2 AND code=$3',user.id,target.id,code);
     if(old&&Number(old.expires)>now)return json({message:old.state==='declined'?'Invitation déjà refusée.':'Invitation déjà envoyée.'});
@@ -51,7 +58,7 @@ export async function setupInvitations(db){
     if(!validRoom(room,row.sender,user.id))return fail('Le salon n’est plus disponible.',409);
     const [low,high]=[row.sender,user.id].sort();
     const rel=await tx.get('SELECT state FROM friendships WHERE low_id=$1 AND high_id=$2',low,high);
-    if(rel?.state!=='accepted')return fail('Invitation indisponible.',403);
+    if(rel?.state!=='accepted'&&!room.teamMode)return fail('Invitation indisponible.',403);
     await tx.run("UPDATE game_invites SET state='accepted' WHERE id=$1 AND recipient=$2 AND state<>'declined'",row.id,user.id);
     return json({url:link(room)});
   });

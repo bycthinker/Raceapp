@@ -1,3 +1,4 @@
+import {setupFactions} from './factions.mjs';
 import {setupRanking} from './ranking.mjs';
 import {setupAchievements,addEvent,evaluateAchievements} from './achievements.mjs';
 import {setupPresence} from './presence.mjs';
@@ -24,6 +25,7 @@ const garage=await setupGarage(db);
 const friends=await setupFriends(db);
 const achievements=await setupAchievements(db);
 const presence=await setupPresence(db);
+const factions=await setupFactions(db);
 const push=await setupPush(db);
 const invitations=await setupInvitations(db);
 await db.exec('CREATE TABLE IF NOT EXISTS async_members(owner TEXT NOT NULL REFERENCES accounts(id),code TEXT NOT NULL REFERENCES rooms(code),active INTEGER NOT NULL,updated BIGINT NOT NULL,PRIMARY KEY(owner,code))');
@@ -49,6 +51,8 @@ async function updateMembership(tx,room){
  for(const p of former)if(!ids.includes(p.owner))await tx.run('DELETE FROM async_members WHERE owner=$1 AND code=$2',p.owner,room.code);
 }
 const store={
+  faction:owner=>factions.get(owner),
+  async invitedTeam(room,owner){const rows=await db.all("SELECT sender FROM game_invites WHERE recipient=$1 AND code=$2 AND state='accepted' AND expires>$3 ORDER BY created DESC",owner,room.code,Date.now());return rows.map(row=>room.players.find(p=>p.accountId===row.sender)?.team).find(t=>t===0||t===1);},
   equipment:async owner=>(await garage.get(owner))?.equipment??null,
   garage:owner=>garage.get(owner),
   insert:room=>db.transaction(async tx=>{
@@ -62,7 +66,7 @@ const store={
     return rows.flatMap(row=>{
       const r=JSON.parse(row.data);
       if(!r.public||Boolean(r.deferred)!==deferred||r.state!=='lobby'||r.players.length>=capacity(r))return [];
-      return [{code:r.code,ranked:r.ranked===true,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:capacity(r),bestOf:r.series?.format??1,turnHours:r.turnHours}];
+      return [{code:r.code,ranked:r.ranked===true,teamMode:r.teamMode??null,host:r.players[0]?.name||'Pilote',circuit:r.design?.name||courseFor(r).name,lapGoal:r.lapGoal,players:r.players.length,capacity:capacity(r),bestOf:r.series?.format??1,turnHours:r.turnHours}];
     });
   },
   async listMine(owner){return (await db.all('SELECT r.data FROM async_members m JOIN rooms r ON r.code=m.code WHERE m.owner=$1 ORDER BY m.active DESC,m.updated DESC LIMIT 100',owner)).map(r=>JSON.parse(r.data));},
@@ -85,9 +89,12 @@ const store={
       const name=room.design?.name||courseFor(room).name||'Hightland';
       for(const [i,p] of room.players.entries()){
         if(!p.accountId)continue;
-        const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':room.winners.length>1?'Égalité':'Gagnée';
+        const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':(room.teamMode?room.teamResult?.draw:room.winners.length>1)?'Égalité':'Gagnée';
         await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5});
       }
+    }
+    if(changed&&room.teamMode&&room.state==='finished'&&prior?.state!=='finished'){
+      for(const p of room.players){if(!p.accountId||p.forfeit||p.teamEliminated||(p.exits??0)>=3||room.byForfeit)continue;const source=(room.deferred?'async-':'direct-')+room.raceId;await addEvent(tx,p.accountId,source,'team',{mode:room.teamMode});await evaluateAchievements(tx,p.accountId,source);}
     }
     if(changed&&room.series?.complete&&!prior?.series?.complete&&room.raceId){
       for(const [i,p] of room.players.entries()){if(!p.accountId)continue;
@@ -100,6 +107,9 @@ const store={
   })
 };
 const files = new Map([
+  ['/factions.html',['factions.html','text/html; charset=utf-8']],
+  ['/screen-factions.mjs',['screen-factions.mjs','text/javascript']],
+  ['/team-rules.mjs',['team-rules.mjs','text/javascript']],
   ['/ranking.html',['ranking.html','text/html; charset=utf-8']],
   ['/screen-ranking.mjs',['screen-ranking.mjs','text/javascript']],
   ['/achievements.html',['achievements.html','text/html; charset=utf-8']],
@@ -185,7 +195,8 @@ createServer(async (incoming,outgoing) => {
       }
       const request=new Request(url,init);
       const user=await profiles.getUser(request);
-      if(url.pathname==='/api/ranking')response=await ranking.route(request,user);
+      if(url.pathname==='/api/factions')response=await factions.route(request,user);
+      else if(url.pathname==='/api/ranking')response=await ranking.route(request,user);
       else if(url.pathname==='/api/achievements')response=await achievements.route(request,user);
       else if(url.pathname==='/api/presence')response=await presence.route(request,user);
       else if(url.pathname==='/api/garage')response=await garage.route(request,user);
