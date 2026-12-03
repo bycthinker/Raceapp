@@ -21,12 +21,18 @@ export const lessons=[
  {title:'Démarrer en première',explanation:'Au départ, ta voiture est immobile. Chaque cercle représente une intersection du quadrillage. Ton premier déplacement est toujours à vitesse 1 : une case, même en diagonale.',task:'Avance trois fois vers la droite en vitesse 1.',hint:'Choisis le cercle 1 devant la voiture, puis valide.'},
  {title:'Accélérer de 1 à 6',explanation:'Le centre des choix prolonge exactement ton dernier déplacement. Sur une ligne droite, la case située juste devant ce centre augmente ta vitesse de 1. La vitesse maximale est 6.',task:'Accélère jusqu’à 6, puis conserve la vitesse 6 pendant un coup.',hint:'Cherche le chiffre suivant : 2, 3, 4, 5, puis 6.'},
  {title:'Freiner de 6 à 1',explanation:'Tu ne peux pas passer directement de 6 à 1. Pour freiner sur une ligne droite, choisis la case juste avant le centre du mouvement prévu : elle réduit la vitesse de 1 par coup.',task:'Reviens progressivement de 6 à 1.',hint:'Choisis 5, puis 4, 3, 2 et 1.'},
- {title:'Tourner progressivement',explanation:'Les cases autour du centre te permettent de changer la direction du mouvement, une composante à la fois. À faible vitesse, tourne facilement ; à haute vitesse, anticipe et freine avant le virage.',task:'Depuis la droite, tourne vers le haut : fais une diagonale haut-droite, puis deux coups vers le haut.',hint:'À vitesse 1, choisis la diagonale, puis un mouvement vertical.'},
+ {title:'Tourner progressivement',explanation:'Ta voiture roule vers la droite. Pour prendre le virage en première, avance d’une case en diagonale vers le haut et la droite. Au coup suivant, monte tout droit. Monte encore une fois pour garder cette direction. Les trois cercles à choisir portent le chiffre 1, car ta vitesse reste la même.',task:'Prends le virage en trois coups à vitesse 1.',hint:'Touche le 1 à double cercle, puis valide le déplacement.'},
  {title:'Tout cela sur un circuit',explanation:'Les mêmes déplacements s’appliquent sur la piste. La partie grise représente la route. Le tracé entier du déplacement doit rester sur la route, pas seulement la case d’arrivée.',task:'Effectue trois déplacements vers la droite sans quitter la route.',hint:'Reste dans la bande grise : ralentis si nécessaire.'},
  {title:'Sortir puis revenir en piste',explanation:'Une sortie impose deux coups de récupération à vitesse 1 ; reste en première tant que tu es dehors. Seules les sorties les plus lentes sont proposées, et tu ne peux pas dépasser de plus de deux cases le bord de piste. Trois sorties déclassent un pilote dans une vraie course.',task:'Franchis volontairement le bord inférieur, puis rentre sur la route et termine les deux coups de récupération.',hint:'Choisis un cercle orange en dehors de la route. Reviens ensuite en première.'},
  {title:'Ton premier tour',explanation:'Tu sais maintenant démarrer, accélérer, freiner et tourner. Sur ce petit ovale, suis le sens des flèches et franchis le damier après un tour complet. En multijoueur, chacun termine la manche : le plus loin après la ligne gagne, avec égalité si les distances sont identiques.',task:'Termine un tour complet de l’ovale.',hint:'Pars vers la gauche, ralentis dans les virages et suis le sens du circuit.'}
 ];
 export const speed=p=>Math.max(Math.abs(p.vx),Math.abs(p.vy));
+const turningSteps=[
+ {vx:1,vy:-1,instruction:'↗ Vise une case à droite et une case au-dessus de ta voiture.'},
+ {vx:0,vy:-1,instruction:'↑ Vise la case juste au-dessus de ta voiture, dans la même colonne.'},
+ {vx:0,vy:-1,instruction:'↑ Monte encore d’une case dans la même colonne.'}
+];
+export function turningStep(s){return s.stage===3&&!s.done?turningSteps[s.count]:undefined;}
 export function trainingCourse(stage,p){
  if(stage===6)return ovalCourse;
  const left=p.x-100,right=p.x+100,strip=stage>=4,top=strip?-2:p.y-100,bottom=strip?2:p.y+100;
@@ -40,7 +46,13 @@ export function createPractice(stage){
 export function practiceOptions(s){const p=s.room.players[0];return options(s.room,trainingCourse(s.stage,p)).filter(m=>!m.blocked);}
 export function practiceMove(s,x,y){
  const p=s.room.players[0],course=trainingCourse(s.stage,p),old={...p},m=practiceOptions(s).find(m=>m.x===x&&m.y===y);
- if(!m||s.room.state!=='racing'||!play(s.room,x,y,course,s.stage!==6))return false;
+ if(!m||s.room.state!=='racing')return false;
+ const step=turningStep(s);
+ if(step&&(m.vx!==step.vx||m.vy!==step.vy)){
+  s.message='Ta voiture reste en place. '+step.instruction;
+  return false;
+ }
+ if(!play(s.room,x,y,course,s.stage!==6))return false;
  const v=speed(p);s.message='';
  if(s.done)return true;
  switch(s.stage){
@@ -58,8 +70,8 @@ export function practiceMove(s,x,y){
   else s.message=v<speed(old)?'Bon freinage. Continue jusqu’à 1.':'Choisis le chiffre inférieur pour freiner.';
   break;
  case 3:
-  if(s.phase===0){if(p.vx===1&&p.vy===-1){s.phase=1;s.message='Parfait ! Oriente maintenant la voiture vers le haut.';}else s.message='Cherche une diagonale à vitesse 1 vers le haut et la droite.';}
-  else if(p.vx===0&&p.vy===-1){s.count++;s.done=s.count>=2;}else{s.count=0;s.message='Choisis un mouvement vertical vers le haut, à vitesse 1.';}
+  s.count++;
+  s.done=s.count===turningSteps.length;
   break;
  case 4:
   if(!m.offTrack&&p.x>old.x)s.count++;else{s.count=0;s.message='Reste dans la bande grise et avance vers la droite.';}
@@ -79,5 +91,5 @@ export function practiceMove(s,x,y){
 }
 export function practiceProgress(s){
  const p=s.room.players[0];
- return s.stage===0||s.stage===4?Math.min(s.count,3)+' / 3 coups réussis':s.stage===1?'Vitesse '+speed(p)+' / 6':s.stage===2?'Vitesse '+speed(p)+' → 1':s.stage===3?(s.phase?'Vers le haut : '+Math.min(s.count,2)+' / 2':'Tourner en diagonale'):s.stage===5?(s.phase?'Récupération : '+p.recovery+' coup(s) restant(s)':'Sortie volontaire à effectuer'):'Tour '+p.laps+' / 1 · Repères '+p.checkpoint+' / 3';
+ return s.stage===0||s.stage===3||s.stage===4?Math.min(s.count,3)+' / 3 coups réussis':s.stage===1?'Vitesse '+speed(p)+' / 6':s.stage===2?'Vitesse '+speed(p)+' → 1':s.stage===5?(s.phase?'Récupération : '+p.recovery+' coup(s) restant(s)':'Sortie volontaire à effectuer'):'Tour '+p.laps+' / 1 · Repères '+p.checkpoint+' / 3';
 }

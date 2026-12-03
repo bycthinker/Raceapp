@@ -173,3 +173,7 @@ Sept étapes, chacune explication puis exercice avec réussite obligatoire : dé
 ## 0.9.17.5 — Commandes tactiles du mode cinéma
 
 Après avoir masqué les commandes, toucher le circuit les réaffiche pendant la course ou le replay. Sur ordinateur, la touche H reste disponible.
+
+## 0.9.17.6 — Virage guidé du tutoriel
+
+Le quatrième exercice montre la case à viser pour chaque déplacement en première. Une tentative dans une autre direction permet de réessayer depuis la même position.
