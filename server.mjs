@@ -120,6 +120,8 @@ const files = new Map([
   ['/screen-feedback.mjs',['screen-feedback.mjs','text/javascript']],
   ['/screen-master.mjs',['screen-master.mjs','text/javascript']],
   ['/screen-cinema.mjs',['screen-cinema.mjs','text/javascript']],
+  ['/race-ai.mjs',['race-ai.mjs','text/javascript']],
+  ['/cinema-worker.mjs',['cinema-worker.mjs','text/javascript']],
   ['/cinema-core.mjs',['cinema-core.mjs','text/javascript']],
   ['/beta.css',['beta.css','text/css']],
   ['/cinema.css',['cinema.css','text/css']],

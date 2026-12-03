@@ -422,4 +422,4 @@ function initRelay(room,firstTeam=0){
  room.relayRoundStart=firstTeam;room.turn=room.relayDrivers[firstTeam];room.roundStart=room.turn;room.replay=[];room.lastLap=null;room.teamResult=null;
  syncRelay(room,{...relayEngine(room),turn:firstTeam,state:'racing',lastLap:null});
 }
-export {initRelay,raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, staysInside, standings, colors};
+export {steps,speedOf,onSegment,crossing,initRelay,raceProgress,exitsOf,disqualified,seasonCourses,fillCoursePicker,forfeitRace,spaCourse, courseFor, racer, play, advanceTurn, options, inside, staysInside, standings, colors};

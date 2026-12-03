@@ -1,4 +1,4 @@
-import {createCinema,cinemaColors} from './cinema-core.mjs?v=0917';
+import {createCinema} from './cinema-core.mjs?v=09177';
 export async function mount(scope){
  const {document,window,signal,requestAnimationFrame,cancelAnimationFrame}=scope,el=id=>document.getElementById(id);
  await RaceProfile.ready;if(signal.aborted)return;
@@ -51,9 +51,31 @@ export async function mount(scope){
  }
  function setTrail(i,points){const str=points.map(p=>p.join(',')).join(' ');for(const p of trails[i].querySelectorAll('polyline'))p.setAttribute('points',str);}
  function pose(i,a,b,t){const p=poses[i];p.x=a[0]+(b[0]-a[0])*t;p.y=a[1]+(b[1]-a[1])*t;if(a[0]!==b[0]||a[1]!==b[1]){const angle=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;p.angle+=((angle-p.angle+540)%360-180)*.22;}}
+ // Calculate the next normal AI turn while the current move is animating.
+ let worker=null,plannedMove;
+ function stopWorker(){
+  worker?.terminate();
+  worker=null;plannedMove=undefined;
+ }
+ function requestMove(track){
+  if(!worker || sim.room.state!=='racing' || sim.moves>=1200)return;
+  const {turn,lapGoal,players}=sim.room;
+  const nearbyPlayers=players.map(p=>({x:p.x,y:p.y,vx:p.vx,vy:p.vy,recovery:p.recovery,trail:p.trail.slice(-5)}));
+  worker.postMessage({track,room:{turn,lapGoal,players:nearbyPlayers}});
+ }
+ function startWorker(){
+  try{
+   const current=new Worker(new URL('./cinema-worker.mjs?v=09177',import.meta.url),{type:'module'});
+   worker=current;
+   current.onmessage=({data})=>{if(worker===current)plannedMove=data;};
+   current.onerror=()=>{if(worker===current)stopWorker();};
+   requestMove(sim.track);
+  }catch{stopWorker();}
+ }
  function start(){
+  stopWorker();
   if(frame)cancelAnimationFrame(frame);frame=0;last=null;elapsed=0;hold=0;event=null;paused=false;mode='live';replayTime=0;
-  try{sim=createCinema({course:trackPicker.value,design:designs.find(d=>d.id===trackPicker.value),count:Number(el('cinema-count').value),vehicles:vehicleFields.map(f=>f.value),laps:Number(el('cinema-laps').value)});scene();updateHud();status.textContent='Course IA en cours · déplacements légaux.';el('cinema-pause').disabled=false;el('cinema-pause').textContent='Pause';el('cinema-replay').disabled=true;frame=requestAnimationFrame(tick);}catch(e){status.textContent=e.message;mode='idle';}
+  try{sim=createCinema({course:trackPicker.value,design:designs.find(d=>d.id===trackPicker.value),count:Number(el('cinema-count').value),vehicles:vehicleFields.map(f=>f.value),laps:Number(el('cinema-laps').value)});scene();updateHud();startWorker();status.textContent='Course IA en cours · Amateur (Normal).';el('cinema-pause').disabled=false;el('cinema-pause').textContent='Pause';el('cinema-replay').disabled=true;frame=requestAnimationFrame(tick);}catch(e){status.textContent=e.message;mode='idle';}
  }
  function replay(){
   if(!sim||sim.room.state!=='finished')return;
@@ -65,7 +87,10 @@ export async function mount(scope){
   if(!paused){
    const speed=Number(el('cinema-speed').value),duration=240;
    if(mode==='live'){
-    if(!event){event=sim.step();elapsed=0;if(!event){if(sim.room.state==='finished'){mode='hold';hold=0;el('cinema-replay').disabled=false;updateHud();}else{mode='idle';status.textContent='Simulation arrêtée après 1 200 coups. Choisis un autre circuit ou relance.';return;}}}
+    if(!event && (!worker || plannedMove!==undefined || sim.room.state==='finished' || sim.moves>=1200)){
+     event=sim.step(plannedMove);plannedMove=undefined;elapsed=0;
+     if(event)requestMove();
+     else{stopWorker();if(sim.room.state==='finished'){mode='hold';hold=0;el('cinema-replay').disabled=false;updateHud();}else{mode='idle';status.textContent='Simulation arrêtée après 1 200 coups. Choisis un autre circuit ou relance.';return;}}}
     if(event){elapsed+=dt*speed;const t=Math.min(1,elapsed/duration);pose(event.i,event.from,event.to,t);const trail=sim.room.players[event.i].trail;setTrail(event.i,[...trail.slice(0,-1),[poses[event.i].x,poses[event.i].y]]);if(t>=1){setTrail(event.i,trail);event=null;updateHud();}}
    }else if(mode==='hold'){hold+=dt;if(hold>1600){replay();return;}}
    else if(mode==='replay'){
@@ -90,6 +115,6 @@ export async function mount(scope){
   else if(key==='f')fullscreen();
   else pause();
  });
- signal.addEventListener('abort',()=>{if(document.fullscreenElement===stage)void document.exitFullscreen().catch(()=>{});},{once:true});
- settings.hidden=false;status.textContent='Prêt. Choisis le circuit et lance les IA.';
+ signal.addEventListener('abort',()=>{stopWorker();if(document.fullscreenElement===stage)void document.exitFullscreen().catch(()=>{});},{once:true});
+ settings.hidden=false;status.textContent='Prêt. Tous les pilotes roulent en difficulté normale (Amateur).';
 }

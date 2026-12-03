@@ -177,3 +177,7 @@ Après avoir masqué les commandes, toucher le circuit les réaffiche pendant la
 ## 0.9.17.6 — Virage guidé du tutoriel
 
 Le quatrième exercice montre la case à viser pour chaque déplacement en première. Une tentative dans une autre direction permet de réessayer depuis la même position.
+
+## 0.9.17.7 — Trajectoires des IA en mode cinéma
+
+Les pilotes du cinéma utilisent la difficulté Amateur (Normal) du mode contre l’IA. Ils tiennent compte des quatre derniers déplacements de chaque adversaire. Après avoir suivi une trace, le pilote privilégie une autre trajectoire praticable, même plus lente. Un passage imposé reste possible.
