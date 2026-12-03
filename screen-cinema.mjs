@@ -14,7 +14,13 @@ export async function mount(scope){
  function renderResolution(){el('cinema-resolution').textContent='Fenêtre '+innerWidth+' × '+innerHeight+' CSS px · écran physique estimé '+Math.round(screen.width*devicePixelRatio)+' × '+Math.round(screen.height*devicePixelRatio)+' px. Capture réglée dans OBS.';}
  renderResolution();window.addEventListener('resize',renderResolution);
  function fullscreen(){if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});else if(stage.requestFullscreen)void stage.requestFullscreen().catch(e=>status.textContent=e.message);stage.tabIndex=-1;stage.focus({preventScroll:true});}
- function hide(){stage.classList.toggle('clean-capture');if(stage.classList.contains('clean-capture')){stage.tabIndex=-1;stage.focus({preventScroll:true});}}
+ const hideButton=el('cinema-hide'),restoreButton=el('cinema-restore');
+ function toggleControls(event){
+  const hidden=stage.classList.toggle('clean-capture');
+  stage.tabIndex=-1;
+  const focusTarget=hidden || event.type==='keydown'?stage:hideButton;
+  focusTarget.focus({preventScroll:true});
+ }
  function overlays(){const show=el('cinema-overlay').checked&&!!sim;el('cinema-title').hidden=!show;el('cinema-hud').hidden=!show;}
  function scene(){
   board.replaceChildren();const t=sim.track;
@@ -71,9 +77,19 @@ export async function mount(scope){
   frame=requestAnimationFrame(tick);
  }
  function pause(){if(!sim||mode==='idle')return;paused=!paused;el('cinema-pause').textContent=paused?'Reprendre':'Pause';}
- el('cinema-start').onclick=start;el('cinema-pause').onclick=pause;el('cinema-replay').onclick=replay;el('cinema-fullscreen').onclick=fullscreen;el('cinema-hide').onclick=hide;el('cinema-overlay').onchange=overlays;
+ el('cinema-start').onclick=start;el('cinema-pause').onclick=pause;el('cinema-replay').onclick=replay;el('cinema-fullscreen').onclick=fullscreen;hideButton.onclick=toggleControls;restoreButton.onclick=toggleControls;el('cinema-overlay').onchange=overlays;
  el('cinema-trail').onchange=()=>{if(sim){for(let i=0;i<trails.length;i++){trails[i].replaceChildren();RaceGarage.trail(trails[i],sim.room.players[i].trail.map(p=>p.join(',')).join(' '),sim.room.players[i].color,el('cinema-trail').value,.19);}}};
- window.addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,select,textarea,button,a'))return;const key=e.key.toLowerCase();if(key==='h'||key==='f'||key===' '){e.preventDefault();if(key==='h')hide();else if(key==='f')fullscreen();else pause();}});
+ window.addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+  const key=e.key.toLowerCase();
+  const control=e.target?.closest?.('input,select,textarea,button,a');
+  if(control && !(key==='h' && (control===hideButton || control===restoreButton)))return;
+  if(!['h','f',' '].includes(key))return;
+  e.preventDefault();
+  if(key==='h')toggleControls(e);
+  else if(key==='f')fullscreen();
+  else pause();
+ });
  signal.addEventListener('abort',()=>{if(document.fullscreenElement===stage)void document.exitFullscreen().catch(()=>{});},{once:true});
  settings.hidden=false;status.textContent='Prêt. Choisis le circuit et lance les IA.';
 }
