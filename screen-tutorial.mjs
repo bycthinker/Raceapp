@@ -1,29 +1,78 @@
-
+import {lessons,createPractice,trainingCourse,practiceOptions,practiceMove,practiceProgress,speed} from './tutorial-core.mjs?v=09174';
+import {inside} from './game.mjs';
 export async function mount(scope){
-const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame}=scope;
-
-const pages=[
-['Choisis une intersection','Au départ, tu es à l’arrêt. Choisis un cercle voisin pour avancer d’une case. La flèche de la piste donne le sens de la course.'],
-['Prolonge ton mouvement','Imagine que tu répètes ton dernier déplacement. Tu obtiens le point central. Choisis ce centre pour garder ton élan ou un de ses huit voisins pour accélérer, freiner ou tourner. La vitesse maximale est 6.'],
-['Valide ton choix','Le cercle sélectionné passe en surbrillance. À la manette, la croix ou le stick gauche choisit la case, A valide et B annule la sélection. Appuie sur « Valider le déplacement ». Si la double pression est activée, deux pressions rapides sur le même cercle valident aussi ton coup.'],
-['Prépare le virage','Freine avant de tourner. Pour une sortie, seuls les plus petits chiffres hors piste autorisés restent proposés. Une sortie impose deux coups à vitesse 1, diagonales comprises. Reste à 1 tant que tu es dehors. Tu ne peux pas traverser une autre voiture.'],
-['Franchis la ligne','Sur le petit ovale, fais un tour complet puis dépasse le damier dans le sens de la flèche. En multijoueur, chacun termine la manche. Le plus loin après la ligne gagne ; à distance égale, les pilotes partagent la victoire.']
-];
-let i = location.hash === '#ovale' ? pages.length - 1 : 0;
-function draw(){
- document.querySelector('#step').textContent='Tutoriel · '+(i+1)+' / '+pages.length;
- document.querySelector('#title').textContent=pages[i][0];document.querySelector('#body').textContent=pages[i][1];
- let art='<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#486158"/></pattern><pattern id="flag" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#fafcf4"/><path d="M0 0h6v6H0zM6 6h6v6H6z" fill="#17231e"/></pattern></defs><rect width="320" height="140" fill="url(#grid)"/>';
- const dot=(x,y,r,fill)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" stroke="#b9ee94" stroke-width="2" fill="'+fill+'"/>';
- if(i<3){
- const x=i===0?96:168;art+='<path d="M48 72H96" stroke="#82aa80" stroke-width="3"/>';art+=dot(96,72,7,'#b9ee94');
- for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){if(i===0&&!a&&!b)continue;art+=dot(x+a*24,72+b*24,6,i===2&&a===1&&b===-1?'#b9ee94':'#1c3026');}
- if(i>0)art+='<path d="M96 72H168" stroke="#b9ee94" stroke-dasharray="4 4"/>'+dot(168,72,9,'none');
- if(i>0)art+='<path d="M24 72H96" stroke="#b9ee94" stroke-width="3"/>';
- }else if(i===3){art+='<path d="M0 96H144Q193 96 193 0" fill="none" stroke="#9ab7a7" stroke-width="4"/><path d="M72 72H120L168 48L192 24" fill="none" stroke="#a9df94" stroke-width="3"/>';for(const [x,y] of [[72,72],[120,72],[168,48],[192,24]])art+=dot(x,y,5,'#b9ee94');}
- else{art+='<rect x="126" width="12" y="24" height="96" fill="url(#flag)"/><path d="M210 72H72l14 -10m-14 10 14 10" fill="none" stroke="#b9ee94" stroke-width="4"/>'+dot(72,72,6,'#b9ee94');}
- document.querySelector('#diagram').innerHTML=art;document.querySelector('#back').disabled=!i;document.querySelector('#next').textContent=i===4?'Piloter sur l’ovale':'Suivant';
-}
-document.querySelector('#back').onclick=()=>{if(i)i--;draw()};document.querySelector('#next').onclick=()=>{if(i===4){if(window.RaceView)RaceView.navigate('local.html?mode=tuto');else location.href='local.html?mode=tuto';}else{i++;draw()}};draw();
-
+ const {document,signal}=scope,el=id=>document.getElementById(id);
+ let stage=0,practice=null,selected=null,explaining=true;
+ // Progress is local; no account, rewards, XP or Elo requests are made.
+ const svg=(parent,tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;parent.append(n);return n;};
+ function grid(board,id,box){
+  board.replaceChildren();board.setAttribute('viewBox',box.join(' '));const defs=svg(board,'defs'),pat=svg(defs,'pattern',{id,width:1,height:1,patternUnits:'userSpaceOnUse'});svg(pat,'path',{d:'M0 1V0H1',stroke:'#60766a','stroke-width':.025,fill:'none'});
+  svg(board,'rect',{x:box[0],y:box[1],width:box[2],height:box[3],fill:'#203029'});
+  return 'url(#'+id+')';
+ }
+ function arrow(board,x,y,dx,dy,color='#d1f895'){
+  const len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
+  svg(board,'path',{d:'M'+x+' '+y+'l'+dx+' '+dy+'m'+(-ux*.35-uy*.25)+' '+(-uy*.35+ux*.25)+'l'+(ux*.35+uy*.25)+' '+(uy*.35-ux*.25)+'l'+(-ux*.35+uy*.25)+' '+(-uy*.35-ux*.25),stroke:color,'stroke-width':.12,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'});
+ }
+ function road(board,course,box,strip){
+  if(strip){svg(board,'rect',{x:box[0],y:-2,width:box[2],height:4,fill:'#53635f',stroke:'#afc4b8','stroke-width':.08});}
+  else {const d=course.boundaries.map(r=>'M'+r.map(p=>p.join(',')).join('L')+'Z').join(' ');svg(board,'path',{d,fill:'#53635f','fill-rule':'evenodd',stroke:'#afc4b8','stroke-width':.08});}
+ }
+ function checkered(board){
+  for(let i=0;i<10;i++)for(let j=0;j<2;j++)svg(board,'rect',{x:16.5+j*.5,y:15+i*.5,width:.5,height:.5,fill:(i+j)%2?'#101b18':'#f1f3eb'});
+ }
+ function diagram(){
+  const b=el('diagram'),box=[-2,-4,18,8],fill=grid(b,'tuto-demo-grid',box);
+  if(stage===6){const t=trainingCourse(6,{x:0,y:0});b.setAttribute('viewBox','0 0 34 22');road(b,t,[0,0,34,22],false);checkered(b);arrow(b,15,17,-4,0);arrow(b,5,13,0,-4);arrow(b,17,5,4,0);arrow(b,29,9,0,4);return;}
+  if(stage>=4)road(b,null,box,true);
+  svg(b,'rect',{x:box[0],y:box[1],width:box[2],height:box[3],fill});
+  const p={x:2,y:stage===5?2:0},v=stage===0?0:stage===1?2:stage===2?6:1;
+  svg(b,'circle',{cx:p.x,cy:p.y,r:.27,fill:'#64e2c3'});
+  if(v)arrow(b,p.x+.4,p.y,v-.4,0,'#8bd3b2');
+  const choices=stage===0?[[1,0,1],[1,-1,1],[1,1,1]]:stage===1?[[v-1,0,v-1],[v,0,v],[v+1,0,v+1]]:stage===2?[[5,0,5],[6,0,6]]:stage===3?[[1,-1,1],[1,0,1],[1,1,1]]:stage===5?[[1,1,1],[1,0,1],[1,-1,1]]:[[1,0,1],[2,0,2],[2,-1,2]];
+  choices.forEach(([dx,dy,n],i)=>{const color=stage===5&&i===0?'#ffad65':i===0?'#d1f895':'#82a094';svg(b,'circle',{cx:p.x+dx,cy:p.y+dy,r:.32,fill:'#152820',stroke:color,'stroke-width':.1});svg(b,'text',{x:p.x+dx,y:p.y+dy+.12,'font-size':.38,'text-anchor':'middle',fill:color},n);});
+ }
+ function explain(){
+  explaining=true;el('step').textContent='Étape '+(stage+1)+' / '+lessons.length;el('tuto-progress').value=stage;
+  el('title').textContent=lessons[stage].title;el('body').textContent=lessons[stage].explanation;el('tuto-explain').hidden=false;el('tuto-practice').hidden=true;el('back').disabled=stage===0;el('tuto-finish').hidden=true;diagram();
+ }
+ function draw(){
+  const p=practice.room.players[0],course=trainingCourse(stage,p),b=el('board');
+  const box=stage===6?[0,0,34,22]:[p.x-8,(stage>=4?0:p.y)-6,22,12];
+  const fill=grid(b,'tuto-live-grid',box);
+  if(stage>=4)road(b,course,box,stage!==6);
+  svg(b,'rect',{x:box[0],y:box[1],width:box[2],height:box[3],fill});
+  if(stage===6){checkered(b);arrow(b,15,17,-3,0);arrow(b,5,13,0,-3);arrow(b,17,5,3,0);arrow(b,29,9,0,3);}
+  const trail=p.trail.slice(-150);svg(b,'polyline',{points:trail.map(t=>t.join(',')).join(' '),fill:'none',stroke:'#64e2c3','stroke-width':.13,'stroke-linejoin':'round'});
+  const recovering=p.recovery>0||!inside(p.x,p.y,course);
+  if(!recovering&&(p.vx||p.vy)){svg(b,'line',{x1:p.x,y1:p.y,x2:p.x+p.vx,y2:p.y+p.vy,stroke:'#d1f895','stroke-width':.08,'stroke-dasharray':'.2 .2'});svg(b,'circle',{cx:p.x+p.vx,cy:p.y+p.vy,r:.22,stroke:'#d1f895','stroke-width':.05,fill:'none'});}
+  if(practice.room.state==='racing')for(const m of practiceOptions(practice)){
+   const chosen=selected&&selected.x===m.x&&selected.y===m.y,color=m.offTrack?'#ffad65':'#d1f895',g=svg(b,'g',{class:'tuto-choice',role:'button',tabindex:'0','aria-label':'Vitesse '+m.speed+(m.offTrack?' hors piste':'')});
+   svg(g,'circle',{cx:m.x,cy:m.y,r:.43,fill:'transparent'});
+   svg(g,'circle',{cx:m.x,cy:m.y,r:.33,fill:chosen?color:'#14261e',stroke:color,'stroke-width':chosen?.12:.07});
+   svg(g,'text',{x:m.x,y:m.y+.14,'font-size':.43,'text-anchor':'middle','font-weight':'bold',fill:chosen?'#14261e':color},m.speed);
+   const choose=()=>{selected=m;draw();b.focus({preventScroll:true});};g.onclick=choose;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();choose();}};
+  }
+  const car=RaceGarage.car(b,'formula','#64e2c3');car.setAttribute('transform','translate('+p.x+' '+p.y+') rotate('+((p.vx||p.vy)?Math.atan2(p.vy,p.vx)*180/Math.PI:stage===6?180:0)+') scale(.34)');car.setAttribute('pointer-events','none');
+  el('tuto-speed').textContent=speed(p);el('tuto-progress-text').textContent=practiceProgress(practice);
+  el('tuto-message').textContent=practice.message||lessons[stage].hint;
+  el('primary').disabled=!selected||practice.room.state!=='racing';
+  el('tuto-success').hidden=!practice.done;el('tuto-progress').value=stage+(practice.done?1:0);
+  el('tuto-success-text').textContent=stage===6?'🏁 Tutoriel terminé !':'✓ Exercice réussi !';el('tuto-success-note').textContent=stage===6?'Tu es prêt pour ta première vraie course.':'Tu peux continuer à pratiquer ou passer à l’étape suivante.';
+  el('next').textContent=stage===6?'Jouer contre l’IA →':'Étape suivante →';el('tuto-finish').hidden=!(stage===6&&practice.done);
+ }
+ function start(reset=false){
+  if(reset||!practice||practice.stage!==stage)practice=createPractice(stage);
+  selected=null;explaining=false;el('tuto-explain').hidden=true;el('tuto-practice').hidden=false;el('tuto-target').textContent=lessons[stage].task;draw();el('board').focus({preventScroll:true});
+ }
+ function confirmMove(){
+  if(!selected||!practice||explaining)return;const was=practice.done;
+  if(practiceMove(practice,selected.x,selected.y)){selected=null;draw();if(practice.done&&!was)el('next').focus({preventScroll:true});else el('board').focus({preventScroll:true});}
+ }
+ el('try').onclick=()=>start();el('tuto-reset').onclick=()=>start(true);el('tuto-help').onclick=explain;el('primary').onclick=confirmMove;
+ el('next').onclick=()=>{if(!practice?.done)return;if(stage===6){RaceView.navigate('local.html?mode=ia');return;}stage++;practice=null;selected=null;explain();el('try').focus({preventScroll:true});};
+ el('back').onclick=()=>{if(stage){stage--;practice=null;selected=null;explain();}};
+ RacePad.bindRace({room:()=>explaining||!practice||practice.done?null:practice.room,busy:()=>false,options:()=>practiceOptions(practice),selected:()=>selected,origin:()=>{const p=practice.room.players[0];return {x:p.x+(p.recovery?0:p.vx),y:p.y+(p.recovery?0:p.vy)};},select:m=>{selected=m;draw();},canConfirm:()=>!!selected,confirm:confirmMove});
+ // After success the pad navigates the menu; mouse/touch can keep practicing.
+ explain();
 }

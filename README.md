@@ -166,3 +166,6 @@ Le bouton d’installation disparaît en mode autonome ou après détection d’
 
 ## 0.9.17.3 — départs équitables et classement mobile
 Le premier pilote est tiré au sort à chaque nouvelle course hors série, y compris les revanches, les modes locaux et les relais (équipe de départ). En meilleur des trois, le premier départ est tiré au sort puis alterné. Le compteur de manches suit le premier pilote réel. Le tutoriel conserve son ordre. L’affichage mobile réserve la place du rang et privilégie le pseudo sans suffixe de faction pendant la course.
+
+## 0.9.17.4 — Tutoriel interactif
+Sept étapes, chacune explication puis exercice avec réussite obligatoire : départ 3 coups à vitesse 1, accélération jusqu'à 6 et maintien, freinage à 1, virage progressif, piste droite, sortie volontaire et récupération, tour complet du petit ovale. Zone libre ou bande droite à limites horizontales glissantes, caméra centrée, mêmes options et mise à jour des mouvements que le moteur réel. Aucun XP, Elo ni historique. Les exercices peuvent être rejoués, et après réussite souris/tactile permettent de pratiquer davantage avant de continuer. Clavier et manette pour sélection/validation. Le tour final utilise les repères de l'ancien ovale. Les courses normales et leur rotation sont inchangées.

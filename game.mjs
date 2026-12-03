@@ -274,10 +274,10 @@ function racer(name, token, index, course = straightCourse) {
   return { name, token, x, y, vx:0, vy:0, recovery:0, exits:0, trail:[[x,y]], finish:null, laps:0, checkpoint:0 };
 }
 
-function options(room) {
+function options(room, practiceCourse) {
   if(room.teamMode==='relay'&&room.relayCars)return options(relayEngine(room));
   const player = room.players[room.turn];
-  const course = courseFor(room);
+  const course = practiceCourse ?? courseFor(room);
   const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
   const candidates = steps.flatMap(([dx,dy]) => {
     const vx = recovering ? dx : player.vx+dx;
@@ -347,16 +347,16 @@ function countProgress(room, player, move, course) {
   }
 }
 
-function play(room, x, y) {
+function play(room, x, y, practiceCourse, freePractice=false) {
   if(room.teamMode==='relay'&&room.relayCars){const engine=relayEngine(room);if(!play(engine,x,y))return false;syncRelay(room,engine);return true;}
   const player = room.players[room.turn];
-  const choices = options(room).filter(move => !move.blocked);
+  const choices = options(room,practiceCourse).filter(move => !move.blocked);
   const move = choices.find(choice => choice.x === x && choice.y === y);
   if (!move && (choices.length || x !== null || y !== null)) return false;
   if (move) {
-    const course = courseFor(room);
+    const course = practiceCourse ?? courseFor(room);
     const recovering = player.recovery > 0 || !inside(player.x,player.y,course);
-    countProgress(room,player,move,course);
+    if(!freePractice)countProgress(room,player,move,course);
     if(move.offTrack){if(inside(player.x,player.y,course)&&!player.exitEpisode)player.exits=exitsOf(player)+1;player.hadExit=true;player.exitEpisode=true;}
     if(inside(move.x,move.y,course))player.exitEpisode=false;
     player.recovery = move.wall?2:recovering ? Math.max(0,player.recovery-1) : move.offTrack ? 2 : 0;
@@ -364,7 +364,7 @@ function play(room, x, y) {
     player.trail.push([move.x,move.y]);
     (room.replay ??= []).push(room.turn);
   }
-  advanceTurn(room);
+  if(freePractice)room.round++;else advanceTurn(room);
   return true;
 }
 

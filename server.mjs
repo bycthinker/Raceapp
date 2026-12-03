@@ -155,6 +155,8 @@ const files = new Map([
   ['/screen-online.mjs',['screen-online.mjs','text/javascript']],
   ['/screen-atelier.mjs',['screen-atelier.mjs','text/javascript']],
   ['/screen-tutorial.mjs',['screen-tutorial.mjs','text/javascript']],
+  ['/tutorial-core.mjs',['tutorial-core.mjs','text/javascript']],
+  ['/tutorial.css',['tutorial.css','text/css']],
   ['/screen-compte.mjs',['screen-compte.mjs','text/javascript']],
   ['/screen-pad.mjs',['screen-pad.mjs','text/javascript']],
   ['/manette.css',['manette.css','text/css']],
