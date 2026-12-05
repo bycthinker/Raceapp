@@ -1,4 +1,4 @@
-import {steps,speedOf,onSegment,crossing,options,staysInside} from './game.mjs';
+import {steps,speedOf,crossing,options,staysInside} from './game.mjs';
 
 export function createRaceAI(course){
   const road = course.nodes.map(([x,y],i,nodes) => {
@@ -184,8 +184,8 @@ export function createRaceAI(course){
           total+=q.weight;
           const gap=Math.hypot(m.x-q.x,m.y-q.y);
           const ahead=q.position-m.position;
-          // A predicted occupied intersection blocks the simulated segment.
-          if(onSegment(q.x,q.y,b.x,b.y,m.x,m.y))penalty+=q.weight*10;
+          // Apply the same occupancy rule to forecast positions.
+          if(RaceAtelier.carBlocksMove(q,b,m.x,m.y,state.carBlocking))penalty+=q.weight*10;
           else if(ahead>=-.5&&ahead<=5&&gap<3.2)penalty+=q.weight*(3.2-gap)*.85;
         }
         risk+=penalty/(total||1);

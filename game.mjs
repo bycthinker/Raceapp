@@ -287,7 +287,7 @@ function options(room, practiceCourse) {
     const {x,y,wall}=destination;
     if (speed < 1 || speed > 6) return [];
     const blocked = room.players.some(other => !other.forfeit && other !== player &&
-      onSegment(other.x,other.y,player.x,player.y,x,y));
+      RaceAtelier.carBlocksMove(other,player,x,y,room.carBlocking));
     return [{ x,y,vx:wall?0:vx,vy:wall?0:vy,speed,blocked,wall, center:!dx&&!dy,
       offTrack: wall||(recovering ? !inside(x,y,course) : !staysInside(player.x,player.y,x,y,course)) }];
   });

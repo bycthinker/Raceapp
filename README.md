@@ -181,3 +181,7 @@ Le quatrième exercice montre la case à viser pour chaque déplacement en premi
 ## 0.9.17.7 — Trajectoires des IA en mode cinéma
 
 Les pilotes du cinéma utilisent la difficulté Amateur (Normal) du mode contre l’IA. Ils tiennent compte des quatre derniers déplacements de chaque adversaire. Après avoir suivi une trace, le pilote privilégie une autre trajectoire praticable, même plus lente. Un passage imposé reste possible.
+
+## 0.9.17.8 — Dépassements
+
+Une voiture peut passer par une case occupée. Seule sa case d’arrivée doit être libre. Tous les modes utilisent cette règle. L’ancienne variante reste disponible dans le moteur via `room.carBlocking = 'segment'`.
