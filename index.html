@@ -25,14 +25,14 @@
       <div class="brand"><span class="flag" aria-hidden="true"></span>Raceapp</div>
       <span class="tagline">Course sur quadrillage</span>
       <a class="pilot-link" data-profile href="compte.html">Compte pilote</a>
-      <data id="version" value="0.9.17.8">v0.9.17.8 · Early Access</data>
+      <data id="version" value="0.9.17.9">v0.9.17.9 · Early Access</data>
     </header>
     <main>
       <section class="beta-banner"><strong>Early Access gratuit</strong><p>Raceapp est en bêta. <a href="feedback.html">Signaler un bug ou proposer une idée →</a></p><div id="beta-announcements"></div><div class="pwa-actions"><button type="button" id="share-app" aria-expanded="false" aria-controls="share-options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-4m-6 8 6 4"/></svg>Partager</button><button type="button" id="install-app" hidden aria-expanded="false" aria-controls="install-options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span id="install-label">Installer</span></button></div><div id="share-options" class="pwa-panel pwa-share-panel" hidden><div class="pwa-share-links"><a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a><a id="share-email">E-mail</a><button type="button" id="share-copy">Copier le lien</button></div><input id="share-url" type="url" aria-label="Lien public du jeu" readonly hidden></div><div id="install-options" class="pwa-panel" hidden><strong id="install-title">Installer Raceapp</strong><p id="install-description"></p><ol id="install-steps"></ol><p id="install-browser-note">Si tu as ouvert le lien depuis WhatsApp, Instagram ou une autre application, ouvre-le d’abord dans ton navigateur habituel.</p><details><summary>Autres appareils</summary><div id="install-other-platforms"></div></details><small>Application web gratuite, sans passer par un store. Une connexion Internet reste nécessaire pour jouer.</small></div><p id="pwa-status" role="status" aria-live="polite"></p><a id="master-link" href="master.html" hidden>Accès Master →</a></section>
       <div class="pilot-progression" data-progression hidden></div><section id="home-friends" class="home-friends" hidden><div class="home-friends-head"><h2 id="home-friend-count">Amis connectés</h2><a href="compte.html#friends-settings">Mes amis →</a></div><div id="home-friend-list"></div><a id="home-friend-requests" href="compte.html#friends-settings" hidden></a></section><h1 id="play-title">Jouer</h1>
       <nav class="races" aria-labelledby="play-title">
         <a class="card feature" href="online.html">
-          <figure><img src="hightland.svg" alt=""><figcaption>Hightland</figcaption></figure>
+          <figure id="rotation-preview" hidden><svg aria-hidden="true"><path fill="#eff3da" fill-rule="evenodd" stroke="#283c2d" stroke-width=".6"></path></svg><figcaption></figcaption></figure>
           <span class="feature-copy"><strong>Course en direct</strong><span class="meta">2 à 4 pilotes en ligne</span><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></span>
         </a>
         <a class="card" data-pad-first href="local.html?mode=solo">

@@ -1,5 +1,5 @@
 import {mailReady} from './mail.mjs';
-export const VERSION='0.9.17.8';
+export const VERSION='0.9.17.9';
 const day=()=>new Date().toISOString().slice(0,10);
 const kinds=['bug','suggestion','privacy','other'];
 const states=['new','review','resolved'];

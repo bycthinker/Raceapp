@@ -1,5 +1,40 @@
+function setupCircuitPreview(scope){
+ const figure=scope.document.getElementById('rotation-preview');
+ let due=0, pending=false, timer;
+ async function refresh(){
+   if(pending || scope.signal.aborted || Date.now()<due)return;
+   pending=true;
+   figure.hidden=true;
+   scope.clearTimeout(timer);
+   try{
+     const response=await fetch('/api/circuits',{cache:'no-store',signal:scope.signal});
+     if(!response.ok)throw Error();
+     const data=await response.json();
+     if(scope.signal.aborted)return;
+     const id=data.active[0];
+     const course=id==='r10'?RaceAtelier.hightland():RaceAtelier.build(data.circuits.find(c=>c.id===id));
+     const rings=course.boundaries, points=rings.flat();
+     const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
+     const left=Math.min(...xs)-2, top=Math.min(...ys)-2;
+     const svg=figure.querySelector('svg');
+     svg.setAttribute('viewBox',[left,top,Math.max(...xs)-left+2,Math.max(...ys)-top+2].join(' '));
+     svg.querySelector('path').setAttribute('d',rings.map(r=>'M'+r.map(p=>p.join(',')).join('L')+'Z').join(''));
+     figure.querySelector('figcaption').textContent=course.name;
+     figure.hidden=false;
+     due=Date.now()+Math.max(1000,data.nextChange-data.serverTime);
+   }catch{due=Date.now()+15000;}
+   finally{
+     pending=false;
+     if(!scope.signal.aborted)timer=scope.setTimeout(refresh,Math.max(1,due-Date.now()));
+   }
+ }
+ scope.document.addEventListener('visibilitychange',()=>{if(!scope.document.hidden)refresh();});
+ refresh();
+}
+
 export async function mount(scope){
  const {document,signal,setInterval}=scope;
+ setupCircuitPreview(scope);
  setupDistribution(document,signal);
  await RaceProfile.ready;if(signal.aborted)return;
  try{const beta=await RaceProfile.request('/api/beta');if(signal.aborted)return;document.getElementById('master-link').hidden=!beta.master;const list=document.getElementById('beta-announcements');for(const a of beta.announcements){const p=document.createElement('p');p.textContent=a.title+' — '+a.message;list.append(p);}}catch{}
