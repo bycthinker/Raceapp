@@ -47,7 +47,7 @@ const RaceHistory=(()=>{
         room.savedSeats??={};if(room.savedSeats[key]===state)continue;
         room.savedSeats[key]=state;
         if(account?.user){
-          const body={owner:account.user.id,race:room.raceId,mode,circuit:room.circuitName,result:state,started:room.started,difficulty:room.difficulty,clean:state!=='En cours'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5};
+          const body={owner:account.user.id,race:room.raceId,mode,circuit:room.circuitName,result:state,started:room.started,difficulty:room.difficulty,moveHelp:participant.moveHelp===true,clean:state!=='En cours'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5};
           if(account.seat){if(state!=='En cours')secondaryPending.set(key,{body,seat:account.seat});}
           else try{localStorage.setItem(prefix(body.owner)+room.raceId,JSON.stringify(body));}catch{}
         }else try{localStorage.setItem(guestPrefix+key,JSON.stringify({name:participant.name,mode,result:state}));}catch{}

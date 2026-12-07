@@ -41,7 +41,7 @@ function uniqueColors(room){
  for(const p of room.players){Object.assign(p,appearance(p.shape,p.color,used));used.push(p);}
 }
 function resetDriver(driver,index,room) {
-  return {...racer(driver.name,driver.token,index,courseFor(room)),accountId:driver.accountId,faction:driver.faction,team:driver.team,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
+  return {...racer(driver.name,driver.token,index,courseFor(room)),moveHelp:driver.moveHelp===true,accountId:driver.accountId,faction:driver.faction,team:driver.team,equipment:driver.equipment??null,...appearance(driver.shape,driver.color)};
 }
 
 function randomStart(room){
@@ -87,7 +87,7 @@ export async function api(request, store, user=null) {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /,'');
     if (request.method === 'POST' && !code) {
       if (!user) throw new GameError('Connecte-toi pour créer un salon.',401);
-      const { lapGoal,course="r10",shape,color,publicRoom,deferred,turnHours,bestOf,vehicle,ranked,rankedSize,teamMode } = await request.json();
+      const { lapGoal,course="r10",shape,color,publicRoom,deferred,turnHours,bestOf,moveHelp,vehicle,ranked,rankedSize,teamMode } = await request.json();
       const team=teamModes.includes(teamMode)?teamMode:null;
       if(team&&ranked===true)throw new GameError('Les modes équipe sont amicals pour cette version.',409);
       const rated=ranked===true;
@@ -107,7 +107,7 @@ export async function api(request, store, user=null) {
       else throw new GameError('Circuit inconnu.');
       const faction=(await store.faction(user.id))?.faction??null;
       const newToken = crypto.randomUUID();
-      const player = {...racer(user.name,newToken,0,selected),accountId:user.id,faction,...(team?{team:0}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
+      const player = {...racer(user.name,newToken,0,selected),moveHelp:moveHelp===true,accountId:user.id,faction,...(team?{team:0}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
         const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(6)),
           byte => codeAlphabet[byte % codeAlphabet.length]).join('');
@@ -143,12 +143,12 @@ export async function api(request, store, user=null) {
       if (memberSeat) return json({room:view(room,memberSeat.token),token:memberSeat.token});
       if (you >= 0) return json({ room:view(room,newToken),token:newToken });
       if (room.state !== 'lobby' || room.players.length >= capacity(room)) throw new GameError('La salle est pleine ou la course a déjà commencé.',409);
-      const { name,shape,color,vehicle,rankedConsent } = await request.json();
+      const { name,shape,color,vehicle,moveHelp,rankedConsent } = await request.json();
       if(room.ranked&&rankedConsent!==true)throw new GameError('Ce salon est classé. Coche l’accord Elo avant de rejoindre.',409);
       const faction=user?(await store.faction(user.id))?.faction??null:null;
       let team;if(room.teamMode){team=await store.invitedTeam(room,user.id);if(team!==undefined&&room.players.filter(p=>p.team===team).length>=2)throw new GameError('L’équipe qui t’a invité est déjà complète.',409);team??=assignTeam(room.players,faction);}
       newToken = crypto.randomUUID();
-      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),accountId:user?.id,faction,...(room.teamMode?{team}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
+      room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),moveHelp:moveHelp===true,accountId:user?.id,faction,...(room.teamMode?{team}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});
     } else {
       if (you < 0) throw new GameError('Rejoins la salle pour jouer.',403);
       const body = await request.json();

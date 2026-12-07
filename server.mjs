@@ -92,7 +92,7 @@ const store={
       for(const [i,p] of room.players.entries()){
         if(!p.accountId)continue;
         const result=p.forfeit?'Forfait':room.state!=='finished'?'En cours':!room.winners.includes(i)?'Perdue':(room.teamMode?room.teamResult?.draw:room.winners.length>1)?'Égalité':'Gagnée';
-        await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{clean:room.state==='finished'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5});
+        await profiles.history(p.accountId,(room.deferred?'async-':'direct-')+room.raceId,room.deferred?'En différé':'En direct',name,result,room.started,tx,{moveHelp:p.moveHelp===true,clean:room.state==='finished'&&!p.hadExit,disqualified:(p.exits??0)>=3,byForfeit:room.byForfeit===true,halfComplete:(room.forfeitProgress??0)>=0.5});
       }
     }
     if(changed&&room.teamMode&&room.state==='finished'&&prior?.state!=='finished'){

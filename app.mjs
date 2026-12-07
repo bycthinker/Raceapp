@@ -449,6 +449,7 @@ function draw(active, choices) {
     pilotMarker(driver,index,active);
   });
   if (active && selected && choices.some(m=>!m.blocked && m.x===selected.x && m.y===selected.y)) {
+    if(room.you===room.turn && room.players[room.you]?.moveHelp)RaceAtelier.drawNextMoves(svg,room,selected,options,inside,courseFor(room));
     svg('line',{class:'pad-line',x1:active.x,y1:active.y,x2:selected.x,y2:selected.y,
       stroke:'#e0ff99','stroke-width':.13,'stroke-dasharray':'.25 .16'});
   }
@@ -623,7 +624,8 @@ function playFinishedReplay() {
   const seq={overlay,timer:0};
   finishSequence=seq;
   const valid=()=>overlay.isConnected&&finishSequence===seq&&room?.state==='finished'&&(room.raceId??room.code)===(race.raceId??race.code);
-  RaceReward.flag(content,valid).then(()=>{
+  const zeroForfeit=Boolean((race.byForfeit && (race.forfeitProgress??0)<.5) || (race.players[race.you]?.forfeit));
+  (zeroForfeit?Promise.resolve():RaceReward.flag(content,valid)).then(()=>{
     if (!valid()) {if(finishSequence===seq)cancelFinishSequence();return;}
     const winners=race.winners||[];
     const perspective=race.you;
@@ -636,16 +638,19 @@ function playFinishedReplay() {
     seq.timer=setTimeout(()=>{
       if(!valid())return;
       const finish=()=>{if(!valid())return;cancelFinishSequence();if(replayAvailable())startReplay();};
-      const next=document.createElement('button');next.type='button';next.className='finish-continue';next.textContent=replayAvailable()?'Continuer vers le replay':'Fermer le résumé';next.onclick=finish;next.disabled=true;content.append(next);
+      const next=document.createElement('button');next.type='button';next.className='finish-continue';next.textContent=replayAvailable()?'Continuer vers le replay':'Fermer le résumé';next.onclick=finish;content.append(next);
+      overlay.addEventListener('click',event=>{if(!event.target.closest('button,a,input'))finish();});
+      if(zeroForfeit){const xp=document.createElement('p');xp.textContent='+0 XP';content.prepend(xp);seq.timer=setTimeout(finish,1000);return;}
       RaceReward.show(content,race,true,valid,{}).then(shown=>{
         if(!valid())return;
+        if(shown==='zero'){seq.timer=setTimeout(finish,1000);return;}
         content.append(next);next.disabled=false;next.focus({preventScroll:true});
       }).catch(error=>{
         if(!valid())return;
         console.error('Récompense:',error);
         const msg=document.createElement('p');msg.textContent='XP en attente de synchronisation.';content.append(msg,next);next.disabled=false;next.focus({preventScroll:true});
       });
-    },1800);
+    },zeroForfeit?0:1800);
   }).catch(error=>{console.error('Drapeau:',error);if(valid())cancelFinishSequence();});
 }
 
@@ -906,7 +911,7 @@ entry.addEventListener('submit',event => {
   if (joining && !/^[A-Z2-9]{6}$/.test(code)) { notice('Entre le code à 6 caractères.'); return; }
   busy(async () => {
     const key = joining ? localStorage.getItem(identityKey('cq-token-'+code)) : null;
-    const data = await request(joining ? '/'+code+'/join' : '',{name,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
+    const data = await request(joining ? '/'+code+'/join' : '',{name,moveHelp:byId('move-help').checked,course:trackPicker.value,design:RaceAtelier.list().find(d=>d.id===trackPicker.value),lapGoal:Number(byId('lap-goal').value),publicRoom:byId('public-room').checked,shape:byId('pilot-shape').value,color:byId('pilot-color').value},key);
     if(!member)localStorage.setItem('cq-name',name);
     remember(data);
   });

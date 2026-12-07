@@ -63,10 +63,10 @@ globalThis.RaceReward={
    const pilots=online?(race.players[race.you]?.member?[{name:race.players[race.you].name}]:[]):(race.participants||[]).filter(p=>p.account?.user).map(p=>({name:p.name,seat:p.account.seat,owner:p.account.user.id}));
    const section=document.createElement('section');section.className='finish-xp';container.prepend(section);container.scrollTop=0;
    const heading=document.createElement('h3');heading.textContent='EXPÉRIENCE GAGNÉE';section.append(heading);
-   if(!pilots.length){const msg=document.createElement('p');msg.textContent='Mode invité · Connecte-toi pour gagner des XP.';section.append(msg);return true;}
+   if(!pilots.length){const msg=document.createElement('p');msg.textContent='Mode invité · Connecte-toi pour gagner des XP.';section.append(msg);return 'zero';}
    const blocks=pilots.map(p=>{const el=document.createElement('div');el.className='reward-row';el.textContent=p.name+' · Synchronisation…';section.append(el);return el;});
    const start=Date.now();
-   await Promise.all(pilots.map(async(p,i)=>{
+   const earned=await Promise.all(pilots.map(async(p,i)=>{
      let reward,achievements=[];
      while(valid()&&Date.now()-start<10000){
        try{
@@ -92,17 +92,19 @@ globalThis.RaceReward={
      function at(xp){for(let j=0;j<thresholds.length-1;j++){const [a,x,title]=thresholds[j],[b,y]=thresholds[j+1];if(xp>=y)continue;const level=a+Math.floor((xp-x)*(b-a)/(y-x));return {xp,level,title,floor:Math.ceil(x+(level-a)*(y-x)/(b-a)),next:Math.ceil(x+(level+1-a)*(y-x)/(b-a))};}return {xp,level:100,title:'Legend',floor:200000,next:null};}
      // Ensure the bar is in the visible area before starting. On a small screen
      // place the XP section first so the animation is not below the fold.
-     await this.visibleAnimation(section,duration+650,valid,progress=>{
+     const draw=progress=>{
        const t=Math.max(0,Math.min(1,(progress*(duration+650)-650)/duration));
        const value=at(Math.round(before.xp+(after.xp-before.xp)*t));
        amount.textContent=value.xp.toLocaleString('fr-BE')+' / '+(value.next?.toLocaleString('fr-BE')??'MAX')+' XP';
        label.textContent=(value.level>before.level?'NIVEAU SUPÉRIEUR ! · ':'')+'Niveau '+value.level+' · '+value.title;
        const base=value.level===before.level?fraction(before):0,total=fraction(value);
        old.style.width=(base*100)+'%';fill.style.left=(base*100)+'%';fill.style.width=(Math.max(0,total-base)*100)+'%';
-     });
+     };
+     if(reward.earned===0)draw(1);else await this.visibleAnimation(section,duration+650,valid,draw);
      if(valid()&&achievements.length){const won=document.createElement('div');won.className='achievement-unlock';const heading=document.createElement('strong');heading.textContent='🏆 Succès débloqué'+(achievements.length>1?'s':'');won.append(heading);for(const a of achievements){const line=document.createElement('p');line.textContent=a.name+(a.reward?' · Récompense garage débloquée':'');won.append(line);}el.append(won);}
      if(!p.seat&&RaceProfile.user)RaceProfile.progress=after;
+     return reward.earned;
    }));
-   return true;
+   return earned.every(value=>value===0)?'zero':true;
  }
 };

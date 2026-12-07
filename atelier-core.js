@@ -210,6 +210,20 @@ globalThis.RaceAtelier=(()=>{
     return k>=-1e-8&&k<=1+1e-8?{point,distance:Math.round(b*1e8)/1e8}:null;
   }
 
+  function drawNextMoves(svg,room,selected,options,inside,course){
+    const cars=room.relayCars??room.players;
+    const turn=room.relayCars?room.players[room.turn].team:room.turn;
+    const p=cars[turn], recovering=p.recovery>0||!inside(p.x,p.y,course);
+    const recovery=selected.wall?2:recovering?Math.max(0,p.recovery-1):selected.offTrack?2:0;
+    const players=cars.slice();
+    players[turn]={...p,...selected,recovery};
+    const group=svg('g',{opacity:.45,'pointer-events':'none','aria-hidden':'true'});
+    for(const m of options({...room,players,turn,teamMode:null},course)){
+      if(m.blocked||m.offTrack)continue;
+      svg('circle',{cx:m.x,cy:m.y,r:.32,fill:'none',stroke:'#c4f6ff','stroke-width':.08,'stroke-dasharray':'.13 .07'},group);
+      svg('text',{x:m.x,y:m.y+.14,'text-anchor':'middle',fill:'#c4f6ff','font-size':.42},group).textContent=m.speed;
+    }
+  }
   function carBlocksMove(car, from, x, y, rule) {
     if (rule === 'segment') {
       return pointSegment([car.x,car.y], [from.x,from.y], [x,y]) < 1e-8;
@@ -435,5 +449,5 @@ globalThis.RaceAtelier=(()=>{
     }
   }
   function hightland(){return build({"id":"r10","name":"Hightland","width":6,"points":[[43.3,58.2,0.65],[31.15,53.35,0.65],[24.6,48.45,0.65],[21.25,44.8,0.65],[17.5,37.45,0.65],[15.1,29.25,0.65],[14.95,22,0.65],[17.15,15.5,0.65],[19.75,12.7,0.65],[25,10.7,0.65],[31.35,10.55,0.65],[34.75,11.65,0.65],[37.25,14.45,0.65],[38.45,17.45,0.65],[37.6,21.3,0.65],[35.6,25.25,0.65],[35.6,28.5,0.65],[38.7,32.65,0.65],[42.95,32.75,0.65],[44.5,32,0.65],[46.65,29.35,0.65],[47.75,23.45,0.65],[47.85,14.75,0.65],[50.8,8.9,0.65],[77.8,7.05,0.65],[84.3,20.7,0.65],[85.6,26.6,0.65],[81.5,28.9,0.65],[72.15,30.95,0.65],[71.9,32,0.65],[73.6,35.65,0.65],[82.95,44.3,0.65],[84.2,50.5,0.65],[83,56.4,0.65],[80.65,58.05,0.65],[76,59.5,0.65],[66.8,61,0.65],[62.5,60.95,0.65],[59.2,59.65,0.65],[58.4,58.3,0.65],[59.25,50.25,0.65],[58.7,47.85,0.65],[50.9,47.25,0.65],[50.3,50.5,0.65]],"closed":true});}
-  return {carBlocksMove,finishBarriers,allBarriers,limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
+  return {drawNextMoves,carBlocksMove,finishBarriers,allBarriers,limitMove,roadDistance,wallHit,shape,build,list,save,restorePreview,toFile,fromFile,addOfficial,gateView,crossGate,bindTouchPair,hightland};
 })();
