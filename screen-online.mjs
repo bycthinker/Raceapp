@@ -712,6 +712,12 @@ function playFinishedReplay() {
   document.body.append(overlay);
   const seq={overlay,timer:0};
   finishSequence=seq;
+  if(race.byForfeit){
+    const retry=document.createElement('button');retry.type='button';retry.className='finish-continue';
+    retry.textContent='Rejouer maintenant';
+    retry.onclick=()=>{stopReplay();rematchVote('restart');byId('rematch-panel').scrollIntoView({block:'center'});};
+    overlay.append(retry);
+  }
   const valid=()=>overlay.isConnected&&finishSequence===seq&&room?.state==='finished'&&(room.raceId??room.code)===(race.raceId??race.code);
   const zeroForfeit=Boolean((race.byForfeit && (race.forfeitProgress??0)<.5) || (race.players[race.you]?.forfeit));
   (zeroForfeit?Promise.resolve():RaceReward.flag(content,valid)).then(()=>{
@@ -1047,12 +1053,12 @@ byId('invite-send').onclick=async()=>{
 };
 function renderRematch(){
  const panel=byId('rematch-panel'),yes=byId('rematch-yes'),no=byId('rematch-no'),status=byId('rematch-status');
- panel.hidden=!(room?.state==='finished'&&!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2);
- if((room?.ranked&&!room.series||room?.teamMode)&&room.players.some(p=>p.forfeit))panel.hidden=true;
+ panel.hidden=!(room?.state==='finished'&&(room.byForfeit||(!room.players[room.you]?.forfeit&&room.players.filter(p=>!p.forfeit).length>=2)));
+ if(!room?.byForfeit&&(room?.ranked&&!room.series||room?.teamMode)&&room.players.some(p=>p.forfeit))panel.hidden=true;
  if(panel.hidden)return;
  if(room.series&&!room.series.complete){const series=room.series;status.textContent='Série en cours · '+series.ready.length+'/2 pilotes prêts';yes.textContent='Prêt pour la prochaine course';yes.disabled=pending||series.ready.includes(room.you);no.hidden=false;no.textContent='Abandonner la série';no.disabled=pending;return;}
  no.textContent='Refuser';
- const proposal=room.rematch,accepted=proposal?.accepted||[],total=room.players.filter(p=>!p.forfeit).length;
+ const proposal=room.rematch,accepted=proposal?.accepted||[],total=room.byForfeit?room.players.length:room.players.filter(p=>!p.forfeit).length;
  status.textContent=proposal?.declined!==undefined?'Revanche refusée par '+room.players[proposal.declined]?.name+'.':proposal?room.players[proposal.proposer]?.name+' propose une revanche · '+accepted.length+'/'+total+' prêts.':'Même circuit, mêmes réglages. Tous les pilotes doivent accepter.';
  yes.textContent=proposal?'Accepter la revanche':'Proposer une revanche';
  yes.disabled=pending||accepted.includes(room.you)||proposal?.declined!==undefined;
@@ -1111,6 +1117,7 @@ byId('invite').addEventListener('click',async () => {
   }
 });
 async function exitRoom(event){
+  const explicitForfeit=event?.currentTarget?.id==='forfeit';
   event?.preventDefault();
   if(!room){goScreen('index.html');return;}
   if(pending)return;
@@ -1118,7 +1125,8 @@ async function exitRoom(event){
   if(room.state==='racing' && !confirm('Quitter cette course et déclarer forfait ?'))return;
   if(room.state==='finished'&&room.series&&!room.series.complete&&!confirm('Quitter et abandonner la série ?'))return;
   if(room.state==='racing'||room.state==='lobby'||room.state==='finished'&&room.series&&!room.series.complete){
-    pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing'&&!deferred)recordRace(data.room,'En direct',[room.you]);}catch(error){notice(error.message);return;}finally{pending=false;}
+    pending=true;try{const data=await request('/'+room.code+'/leave',{revision:room.revision});if(room.state==='racing'&&!deferred)recordRace(data.room,'En direct',[room.you]);
+      if(explicitForfeit && data.room.state==='finished'){setRoom(data.room);return;}}catch(error){notice(error.message);return;}finally{pending=false;render();}
   }
   if (pending) return;
   stopReplay();
@@ -1131,7 +1139,7 @@ async function exitRoom(event){
   localStorage.removeItem(identityKey('cq-last'));
   history.replaceState(null,'',location.pathname);
   notice();
-  goScreen(backURL());
+  goScreen(explicitForfeit?(deferred?'online.html?mode=async':'online.html'):backURL());
 }
 for(const id of ['leave','forfeit','home','async-leave-lobby'])byId(id).onclick=exitRoom;
 document.querySelector('.mast a').onclick=exitRoom;

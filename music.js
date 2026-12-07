@@ -10,11 +10,33 @@ let wanted=true,resultPlayingUntil=0;
 try{wanted=localStorage.getItem('raceapp:music')!=='off';volume.value=localStorage.getItem('raceapp:music-volume')||'20';phase=Number(sessionStorage.getItem('raceapp:music-phase'))||0;}catch{}
 const update=()=>{button.textContent=wanted?'Couper la musique':'Activer la musique';button.setAttribute('aria-pressed',String(wanted));};
 function tone(note,t,length,level,type){const osc=audio.createOscillator(),env=audio.createGain();osc.type=type;osc.frequency.value=440*2**((note-69)/12);env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(level,t+.015);env.gain.exponentialRampToValueAtTime(.0001,t+length);osc.connect(env).connect(gain);osc.start(t);osc.stop(t+length+.02);}
+let noiseBuffer;
+function percussion(time,length,level,cutoff){
+ if(!noiseBuffer){
+   noiseBuffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*.2),audio.sampleRate);
+   const samples=noiseBuffer.getChannelData(0);
+   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+ }
+ const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),env=audio.createGain();
+ source.buffer=noiseBuffer;filter.type='highpass';filter.frequency.value=cutoff;
+ env.gain.setValueAtTime(level,time);env.gain.exponentialRampToValueAtTime(.0001,time+length);
+ source.connect(filter).connect(env).connect(gain);source.start(time);source.stop(time+length);
+}
+function raceBeat(i,t,duck){
+ const bar=Math.floor(i/8)%4,root=[40,36,43,38][bar],n=i%8;
+ tone(root+(n===5||n===7?12:0),t,.17,.13*duck,'sawtooth');
+ if(n%2===0){tone(32,t,.16,.29*duck,'sine');tone(45,t,.045,.12*duck,'triangle');}
+ percussion(t,n===7?.1:.045,.085*duck,7200);
+ if(n===2||n===6)percussion(t,.13,.19*duck,1250);
+ if([0,3,4,6,7].includes(n))tone(root+24+[0,0,0,7,12,0,10,7][n],t,.15,.13*duck,'triangle');
+}
 function tick(){
  if(!audio||audio.state!=='running')return;
+ const racing=Boolean(document.querySelector('.shell.playing')),interval=racing?60/144/2:beat;
  while(next<audio.currentTime+.18){
-   if(next<audio.currentTime){const missed=Math.ceil((audio.currentTime-next)/beat);step+=missed;next+=missed*beat;}
+   if(next<audio.currentTime){const missed=Math.ceil((audio.currentTime-next)/interval);step+=missed;next+=missed*interval;}
    const n=notes[step%notes.length],duck=next<resultPlayingUntil?.23:1;
+   if(racing){raceBeat(step,next,duck);step++;next+=interval;continue;}
    tone(n,next,.24,.13*duck,'triangle');if(step%4===0)tone([48,53,45,43][Math.floor(step/8)%4],next,.55,.09*duck,'sine');step++;next+=beat;
  }
 }

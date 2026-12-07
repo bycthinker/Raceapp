@@ -173,8 +173,8 @@ export async function api(request, store, user=null) {
         if(room.ranked){if(room.players.length!==capacity(room)||room.players.some(p=>!p.accountId))throw new GameError('Attends les '+capacity(room)+' pilotes du salon classé.',409);room.ratingMatch=room.raceId;room.ratingResult=null;}
       } else if (action === 'restart'||action==='rematch-decline') {
         settleSeries(room);
-        if(room.state!=='finished'||room.players[you].forfeit)throw new GameError('Revanche indisponible.',409);
-        const eligible=room.players.flatMap((p,i)=>p.forfeit?[]:[i]);
+        if(room.state!=='finished'||(!room.byForfeit&&room.players[you].forfeit))throw new GameError('Revanche indisponible.',409);
+        const eligible=room.players.flatMap((p,i)=>p.forfeit&&!room.byForfeit?[]:[i]);
         if((room.ranked&&!room.series||room.teamMode)&&eligible.length!==capacity(room))throw new GameError('Crée un nouveau salon classé après un forfait.',409);
         if(eligible.length<2)throw new GameError('Crée une nouvelle salle pour la revanche.',409);
         if(room.series&&!room.series.complete){

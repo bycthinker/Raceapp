@@ -1024,6 +1024,11 @@ function playFinishedReplay() {
   document.body.append(overlay);
   const seq={overlay,timer:0};
   finishSequence=seq;
+  if(race.players.some(p=>p.forfeit)){
+    const retry=document.createElement('button');retry.type='button';retry.className='finish-continue';
+    retry.textContent='Rejouer maintenant';retry.onclick=startRace;
+    overlay.append(retry);
+  }
   const valid=()=>overlay.isConnected&&finishSequence===seq&&room?.state==='finished'&&(room.raceId??room.code)===(race.raceId??race.code);
   const zeroForfeit=Boolean((race.byForfeit && (race.forfeitProgress??0)<.5) || (race.participants?.length && race.participants.every(p=>race.players[p.playerIndex]?.forfeit)));
   (zeroForfeit?Promise.resolve():RaceReward.flag(content,valid)).then(()=>{
@@ -1196,7 +1201,7 @@ function layoutRaceControls(racing) {
 
 function activePilot(p){return p.pilots?.[Math.min(p.laps??0,1)] ?? p.name;}
 function render(){
-  byId('forfeit').hidden=room?.state!=='racing'||solo;
+  byId('forfeit').hidden=room?.state!=='racing'||tutorial;
   if(room)recordRace(room,tutorial?'Tutoriel':relay?'Relais':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
   entry.hidden = Boolean(room);
   game.hidden = !room;
@@ -1282,7 +1287,7 @@ function render(){
     const distance = Math.round((room.players[room.winners[0]]?.finish??0)*100)/100;
     if(!room.winners.length)status.textContent='Course terminée · Aucun vainqueur classé';
     hint.textContent = !room.winners.length?'Tous les pilotes restants sont déclassés.':room.byForfeit?'Victoire par forfait · '+(Math.round((room.forfeitProgress??0)*100))+' % parcourus.':`Manche ${room.round} · ${distance} ${distance === 1 ? 'case' : 'cases'} après la ligne.`;
-    if (!room.players.some(p=>p.forfeit)) showButton('Rejouer','restart');
+    showButton('Rejouer','restart');
   } else {
     status.textContent = 'Au tour de '+activePilot(active)+(room.relay?' · '+active.name:'');
     const canMove = choices.some(choice => !choice.blocked);
