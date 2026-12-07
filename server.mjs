@@ -1,4 +1,4 @@
-import {setupEarlyAccess} from './early-access.mjs';
+import {setupEarlyAccess,isMaster} from './early-access.mjs';
 import {setupFactions} from './factions.mjs';
 import {setupRanking} from './ranking.mjs';
 import {setupAchievements,addEvent,evaluateAchievements} from './achievements.mjs';
@@ -225,7 +225,13 @@ createServer(async (incoming,outgoing) => {
       else if(url.pathname==='/api/friends')response=await friends.route(request,user);
       else if(url.pathname==='/api/push')response=await push.route(request,user);
       else if (url.pathname==='/api/circuits' && request.method==='GET') {
-        response=Response.json(await circuits.rotation(),{headers:{'Cache-Control':'no-store'}});
+        const data=await circuits.rotation();
+        if(url.searchParams.get('practice')==='1'&&isMaster(user)){
+          data.circuits=await circuits.list();
+          data.active=data.catalogue.map(course=>course.id);
+          data.masterPractice=true;
+        }
+        response=Response.json(data,{headers:{'Cache-Control':'no-store'}});
       } else if (url.pathname.startsWith('/api/account') || url.pathname==='/api/history') {
         const secure=incoming.socket.encrypted || process.env.NODE_ENV==='production' || process.env.RENDER==='true';
         try { response=await profiles.route(request,user,{address:incoming.socket.remoteAddress,secure}); }

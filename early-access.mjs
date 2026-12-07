@@ -1,5 +1,6 @@
 import {mailReady} from './mail.mjs';
-export const VERSION='0.9.17.9';
+export const isMaster=user=>Boolean(user&&process.env.RACEAPP_MASTER_ACCOUNT_ID&&user.id===process.env.RACEAPP_MASTER_ACCOUNT_ID.trim());
+export const VERSION='0.9.17.10';
 const day=()=>new Date().toISOString().slice(0,10);
 const kinds=['bug','suggestion','privacy','other'];
 const states=['new','review','resolved'];
@@ -12,7 +13,7 @@ export async function setupEarlyAccess(db,circuits){
  CREATE TABLE IF NOT EXISTS beta_admin_audit(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES accounts(id),action TEXT NOT NULL,target TEXT NOT NULL,created BIGINT NOT NULL);`);
  const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  const error=(message,status=400)=>json({error:message},status);
- const isMaster=user=>Boolean(user&&process.env.RACEAPP_MASTER_ACCOUNT_ID&&user.id===process.env.RACEAPP_MASTER_ACCOUNT_ID.trim());
+
  const audit=(tx,user,action,target)=>tx.run('INSERT INTO beta_admin_audit(id,owner,action,target,created) VALUES($1,$2,$3,$4,$5)',crypto.randomUUID(),user.id,action,target,Date.now());
  let lastCleanup=0;
  async function activity(user){

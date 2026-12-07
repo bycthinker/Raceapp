@@ -405,7 +405,7 @@ globalThis.RaceAtelier=(()=>{
     return clean(file.circuit);
   }
   // A personal draft is selectable only via the editor's test link.
-  async function addOfficial(picker,courses,{testDraft=false}={}){
+  async function addOfficial(picker,courses,{testDraft=false,practice=false}={}){
     const previous=picker.value;
     const requested=new URLSearchParams(location.search).get('circuit');
     if(testDraft&&requested?.startsWith('perso-')){
@@ -417,7 +417,7 @@ globalThis.RaceAtelier=(()=>{
     if(!note.isConnected)picker.after(note);
     if(location.protocol==='file:'){picker.replaceChildren(new Option('Hightland','r10'));return {active:['r10'],nextChange:null};}
     try {
-      const response=await fetch('/api/circuits',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+      const response=await fetch(practice?'/api/circuits?practice=1':'/api/circuits',{cache:'no-store',signal:AbortSignal.timeout(8000)});
       if(!response.ok)throw Error('Catalogue indisponible');
       const data=await response.json();
       const group=picker.ownerDocument.createElement('optgroup');group.label='Circuits officiels';
@@ -426,7 +426,7 @@ globalThis.RaceAtelier=(()=>{
       if(!group.children.length)throw Error('Aucun circuit disponible');
       picker.replaceChildren(group);
       picker.value=data.active.includes(previous)?previous:data.active.includes(requested)?requested:group.children[0].value;
-      note.textContent='2 circuits en rotation · Prochain changement : '+new Date(data.nextChange).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      note.textContent=data.masterPractice?'Essais Master · Tous les circuits': '2 circuits en rotation · Prochain changement : '+new Date(data.nextChange).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       return data;
     } catch {
       picker.replaceChildren(new Option('Catalogue indisponible',''));

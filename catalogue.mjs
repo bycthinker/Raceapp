@@ -4,7 +4,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 export async function catalogue(db){
   await db.exec('CREATE TABLE IF NOT EXISTS circuits(id TEXT PRIMARY KEY, name TEXT NOT NULL, design TEXT NOT NULL)');
-  const list=async()=> (await db.all("SELECT design FROM circuits WHERE id LIKE 'officiel-%' ORDER BY lower(name),id")).map(r=>JSON.parse(r.design));
+  const list=async()=> (await db.all("SELECT design FROM circuits WHERE id LIKE 'officiel-%' AND id <> 'officiel-3a97457b-1ea9-4fc7-8f54-9dd6d7931fe4' ORDER BY lower(name),id")).map(r=>JSON.parse(r.design));
   return {
     list,
     rotation:async()=>circuitRotation(await list()),

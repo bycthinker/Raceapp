@@ -1,7 +1,7 @@
 // One shared UTC schedule, 72 hours per window, one circuit enters at each change.
 export const ROTATION_START=Date.parse('2026-12-01T00:00:00+01:00');
 export const ROTATION_PERIOD=3*24*60*60*1000;
-export const ROTATION_ORDER=["r10","officiel-2a284f1f-c0bb-499e-849a-cfa86a5be6cc","officiel-3a97457b-1ea9-4fc7-8f54-9dd6d7931fe4","officiel-293bb787-cbdf-4233-87f6-8cfe9ed9c991","officiel-e371f711-c316-4bac-8e08-d63cde9a27a6","officiel-0bcee05e-c071-4f16-a836-687c0214763d","officiel-f1c3f36b-145a-4fd5-a692-f1c2766ef147"];
+export const ROTATION_ORDER=["r10","officiel-2a284f1f-c0bb-499e-849a-cfa86a5be6cc","officiel-293bb787-cbdf-4233-87f6-8cfe9ed9c991","officiel-e371f711-c316-4bac-8e08-d63cde9a27a6","officiel-0bcee05e-c071-4f16-a836-687c0214763d","officiel-f1c3f36b-145a-4fd5-a692-f1c2766ef147"];
 export function circuitRotation(designs,now=Date.now()){
  const official=designs.filter(d=>typeof d?.id==='string'&&d.id.startsWith('officiel-'));
  const known=new Map([['r10',{id:'r10',name:'Hightland'}],...official.map(d=>[d.id,d])]);

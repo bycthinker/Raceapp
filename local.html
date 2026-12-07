@@ -341,7 +341,7 @@ function seasonEdges(nodes,sx,sy){
 }
 const seasonCourses={r10:RaceAtelier.hightland()};
 function fillCoursePicker(picker,{testDraft=false}={}){
-  return RaceAtelier.addOfficial(picker,seasonCourses,{testDraft});
+  return RaceAtelier.addOfficial(picker,seasonCourses,{testDraft,practice:true});
 }
 const courseFor = room => Object.hasOwn(seasonCourses,room?.course) ? seasonCourses[room.course] : ({paper:paperCourse,spa:spaCourse,oval:ovalCourse})[room?.course] ?? straightCourse;
 const paperSectors = [
