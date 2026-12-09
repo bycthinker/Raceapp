@@ -127,3 +127,24 @@ button.back-button:active { transform: translateY(1px); }
  .race-hud .race-counters div:first-child span{white-space:normal;line-height:1.15}
  .race-hud .players .position{font-size:.72rem;min-width:2em}
 }
+
+.track-menu{display:none}
+html:has(.shell.playing),body:has(.shell.playing){overflow:hidden;overscroll-behavior:none}
+body .shell.playing{position:fixed;inset:0;max-width:none;width:100%;height:100dvh;padding:0;margin:0;overflow:hidden;z-index:10}
+.shell.playing .layout,.shell.playing .circuit{width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0}
+.shell.playing .circuit{position:relative}
+.shell.playing .circuit header{display:none}
+body .shell.playing .circuit #board{position:absolute;inset:0;width:100%;height:100%;max-height:none;min-height:0;aspect-ratio:auto}
+.shell.playing .race-hud{position:absolute;z-index:2;inset:max(6px,env(safe-area-inset-top)) auto auto max(6px,env(safe-area-inset-left));width:auto;max-width:calc(100% - 74px);display:flex;align-items:flex-start;gap:6px;border:0;background:transparent;padding:0;pointer-events:none}
+.playing #race-map{order:-1;width:clamp(54px,15vmin,104px);pointer-events:auto}
+.playing .race-hud #race-positions,.playing .race-hud .race-counters{background:#102019e8;border-radius:8px;padding:3px 6px}
+.playing .race-hud .race-counters{font-size:.75rem}
+.playing .race-dock{position:absolute;z-index:2;bottom:max(4px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(96%,550px);padding:0;pointer-events:none}
+.playing .race-dock button{pointer-events:auto}
+.race-nav:has(+.playing){position:fixed;z-index:15;top:max(6px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));margin:0;padding:0}
+.race-nav:has(+.playing) .track-menu{display:block}
+.track-menu summary{cursor:pointer;list-style:none;background:#203529;color:#dbf8c3;border:1px solid #6f9078;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;font-size:22px}
+.track-menu summary::-webkit-details-marker{display:none}
+.track-menu>div{position:absolute;right:0;top:50px;width:min(280px,88vw);max-height:calc(100dvh - 75px);overflow:auto;background:#182c22;border:1px solid #63816b;border-radius:15px;padding:12px;box-shadow:0 6px 24px #0008}
+.track-menu>div>*{margin:5px 0}.track-menu .race-music{display:flex;gap:6px}
+@media(orientation:portrait){.playing .race-hud{display:grid;grid-template-columns:auto auto}.playing #race-map{grid-row:1/3}}

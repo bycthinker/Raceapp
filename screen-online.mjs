@@ -1,3 +1,4 @@
+import {raceLayout} from './race-layout.mjs';
 import {seasonCourses,fillCoursePicker,courseFor,standings,colors,inside,options} from './game.mjs';
 export async function mount(scope){
 const {document,window,signal,setTimeout,clearTimeout,setInterval,clearInterval,requestAnimationFrame,cancelAnimationFrame}=scope;
@@ -257,6 +258,8 @@ const zoomSizes = [null,[30,24],[20,18],[14,16],[10,10]];
 let camera = null;
 let pinchSize = null;
 
+const setRaceLayout=raceLayout(scope,board,render);
+byId('double-confirm').addEventListener('change',()=>{if(room)room.doubleConfirm=byId('double-confirm').checked;});
 function bindZoom() {
   let previous = 3;
   function changeZoom(level) {
@@ -293,8 +296,8 @@ function fullView(target, field) {
 
 function setViewport(course, width, height, center) {
   const field = fieldBounds(course);
-  const x = Math.max(field.x,Math.min(field.x+field.width-width,center.x-width/2));
-  const y = Math.max(field.y,Math.min(field.y+field.height-height,center.y-height/2));
+  const x = width>=field.width?field.x+(field.width-width)/2:Math.max(field.x,Math.min(field.x+field.width-width,center.x-width/2));
+  const y = height>=field.height?field.y+(field.height-height)/2:Math.max(field.y,Math.min(field.y+field.height-height,center.y-height/2));
   board.setAttribute('viewBox',[x,y,width,height].join(' '));
   syncMapFrame();
   return {x:x+width/2,y:y+height/2};
@@ -329,7 +332,7 @@ function bindPan() {
     const width = Math.min(field.width,rect.width/scale), height = Math.min(field.height,rect.height/scale);
     const target = {x:pinch.center.x+(rect.left+rect.width/2-center.x)/scale,
       y:pinch.center.y+(rect.top+rect.height/2-center.y)/scale};
-    pinchSize = [width,height];
+    pinchSize = scale;
     // Les boutons reprennent au palier le plus proche du zoom libre.
     zoom = 0;
     if (scale > fit*1.00001) {
@@ -486,9 +489,9 @@ function draw(active, choices) {
   byId('circuit-title').textContent=course.name ?? 'Hightland';
   const {width,height,start,finish,grid:startingPositions} = course;
   if (zoom && active) {
-    const [zoomWidth,zoomHeight] = pinchSize ?? zoomSizes[zoom];
-    const viewWidth = pinchSize ? zoomWidth : Math.min(width+1.2,zoomWidth);
-    const viewHeight = pinchSize ? zoomHeight : Math.min(height+1.2,zoomHeight);
+    const bounds=board.getBoundingClientRect();
+    const scale=pinchSize || Math.max(1,Math.min(window.innerWidth,window.innerHeight)/zoomSizes[zoom][0]);
+    const viewWidth=Math.max(1,bounds.width/scale), viewHeight=Math.max(1,bounds.height/scale);
     const recovering = active.recovery || !inside(active.x,active.y,course);
     const center = {x:active.x+(recovering ? 0 : active.vx/2),y:active.y+(recovering ? 0 : active.vy/2)};
     setViewport(course,viewWidth,viewHeight,camera ?? center);
@@ -901,6 +904,7 @@ function render() {
   game.hidden = !room;
   const racing = room?.state === 'racing';
   document.querySelector('.shell').classList.toggle('playing',racing);
+  setRaceLayout(racing);
   layoutRaceControls(racing);
   for (const button of entry.querySelectorAll('button')) button.disabled = pending;
   byId('resume-direct').disabled=pending||!localStorage.getItem(identityKey('cq-last'));

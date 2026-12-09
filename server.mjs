@@ -152,6 +152,7 @@ const files = new Map([
   ['/manifest.webmanifest',['manifest.webmanifest','application/manifest+json']],
   ['/app-icon.svg',['app-icon.svg','image/svg+xml']],
   ['/router.js',['router.js','text/javascript']],
+  ['/race-layout.mjs',['race-layout.mjs','text/javascript']],
   ['/screen-scope.js',['screen-scope.js','text/javascript']],
   ['/screen-local.mjs',['screen-local.mjs','text/javascript']],
   ['/screen-online.mjs',['screen-online.mjs','text/javascript']],

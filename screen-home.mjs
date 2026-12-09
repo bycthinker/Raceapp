@@ -46,6 +46,9 @@ export async function mount(scope){
   if(pending||signal.aborted||document.hidden)return;pending=true;
   try{
    const data=await RaceProfile.request('/api/friends');if(signal.aborted)return;
+   document.getElementById('friends-total').textContent=data.friends.length;
+   document.getElementById('friends-plus').hidden=!data.incoming.length;
+   panel.querySelector('summary').setAttribute('aria-label',data.friends.length+' amis · '+data.incoming.length+' demandes');
    const active=(data.presence??[]).filter(p=>p.status!=='offline').sort((a,b)=>Number(a.status==='racing')-Number(b.status==='racing')||a.name.localeCompare(b.name));
    heading.textContent=active.length+' ami'+(active.length===1?'':'s')+' connecté'+(active.length===1?'':'s');
    list.replaceChildren();
