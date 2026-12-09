@@ -1,6 +1,6 @@
 import {mailReady} from './mail.mjs';
 export const isMaster=user=>Boolean(user&&process.env.RACEAPP_MASTER_ACCOUNT_ID&&user.id===process.env.RACEAPP_MASTER_ACCOUNT_ID.trim());
-export const VERSION='0.9.17.15';
+export const VERSION='0.9.17.16';
 const day=()=>new Date().toISOString().slice(0,10);
 const kinds=['bug','suggestion','privacy','other'];
 const states=['new','review','resolved'];

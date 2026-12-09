@@ -1,3 +1,10 @@
+@font-face { font-family: 'Inter'; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Exo 2'; src: url('/fonts/exo-2-latin-wght-normal.woff2') format('woff2'); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Exo 2'; src: url('/fonts/exo-2-latin-wght-italic.woff2') format('woff2'); font-style: italic; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/barlow-condensed-latin-600-normal.woff2') format('woff2'); font-style: normal; font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2'); font-style: normal; font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/barlow-condensed-latin-700-italic.woff2') format('woff2'); font-style: italic; font-weight: 700; font-display: swap; }
 /* TacticLap Brand Kit v1.0. Font families must be loaded separately. */
 :root {
   --tl-carbon: #11151C;
@@ -88,3 +95,16 @@ body.menu-scene::after {
 @media (max-width: 760px) {
   .menu-scene .brandbar :is(.tagline, #version) { display: none; }
 }
+
+/* Shared typography for routed screens and the downloadable editor. */
+html:root body, body :is(.tuto-page,.cinema-stage,.beta-page,.trophy-page,.garage-page,.profile-page,.pad-keyboard), body :is(input,textarea,select) { font-family: var(--tl-font-body); }
+body :is(h1,h2,h3,h4), body .players li strong, body .finish-overlay h2 { font-family: var(--tl-font-title); font-weight: 700; }
+body :is(button,summary,.back-button,.return-link,.pilot-link,.race-counters,.series-score,.tuto-meters strong,.replay-summary button,.zoom-controls,.ranking-table td:first-child) { font-family: var(--tl-font-racing); font-weight: 700; }
+body input:is([type=checkbox],[type=range]), body progress { accent-color: var(--tl-turquoise); }
+#race-screen input[type=checkbox] { width: 1.15em; height: 1.15em; min-height: 0; padding: 0; vertical-align: middle; }
+body.grid-scene:not(.menu-scene) { padding-top: env(safe-area-inset-top,0px); }
+#race-screen .players li span:nth-child(3), #race-screen .cinema-winner strong { font-family: var(--tl-font-title); }
+#race-screen :is(#version,.feature figcaption,#round-count,.race-counters,.tuto-meters strong,.progression strong) { font-family: var(--tl-font-racing); }
+#race-screen :is(button,input,select,a,summary):focus-visible { outline: 2px solid var(--tl-turquoise); outline-offset: 2px; }
+#race-screen :is(#elo-value,.elo-table,.elo-links a,.trophy-nav a,.race-hud text,.choice text,.tuto-choice text) { font-family: var(--tl-font-racing); }
+#race-screen .elo-table td:nth-child(2) { font-family: var(--tl-font-title); }

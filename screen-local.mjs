@@ -749,23 +749,23 @@ function drawSurface(course, target = board) {
   const prefix = target.id === 'replay-board' ? 'replay-' : '';
   const defs = svg('defs',{},target);
   const grid = svg('pattern',{id:prefix+'grid',width:1,height:1,patternUnits:'userSpaceOnUse'},defs);
-  svg('path',{d:'M 0 1 V 0 H 1',fill:'none',stroke:'#b2c7ce','stroke-width':.065,opacity:.35},grid);
+  svg('path',{d:'M 0 1 V 0 H 1',fill:'none',stroke:'var(--tl-turquoise)','stroke-width':.065,opacity:.35},grid);
   const grass = svg('pattern',{id:prefix+'grass',width:4,height:4,patternUnits:'userSpaceOnUse',patternTransform:'rotate(35)'},defs);
-  svg('rect',{width:4,height:4,fill:'#192a25'},grass);
-  svg('rect',{width:2,height:4,fill:'#22342b'},grass);
+  svg('rect',{width:4,height:4,fill:'var(--tl-carbon)'},grass);
+  svg('rect',{width:2,height:4,fill:'var(--tl-surface)'},grass);
   const outline = boundaries.map(points => trackPath(points)+' Z').join(' ');
   const clip = svg('clipPath',{id:prefix+'asphalt-clip'},defs);
   svg('path',{d:outline,'clip-rule':'evenodd'},clip);
   svg('rect',{...field,fill:`url(#${prefix}grass)`},target);
   const rail = {d:outline,fill:'none','stroke-linejoin':'round'};
-  svg('path',{...rail,stroke:'#101918','stroke-width':.9},target);
+  svg('path',{...rail,stroke:'var(--tl-carbon)','stroke-width':.9},target);
   svg('path',{...rail,stroke:'#65737a','stroke-width':.58},target);
-  svg('path',{...rail,stroke:'#a3aeb0','stroke-width':.37},target);
-  svg('path',{...rail,stroke:'#344448','stroke-width':.61,'stroke-dasharray':'.11 1.35'},target);
-  svg('path',{d:outline,fill:'#303940','fill-rule':'evenodd'},target);
+  svg('path',{...rail,stroke:'var(--tl-muted)','stroke-width':.37},target);
+  svg('path',{...rail,stroke:'var(--tl-border)','stroke-width':.61,'stroke-dasharray':'.11 1.35'},target);
+  svg('path',{d:outline,fill:'var(--tl-border)','fill-rule':'evenodd'},target);
   svg('rect',{...field,fill:`url(#${prefix}grid)`},target);
-  svg('path',{...rail,stroke:'#c2ccc9','stroke-width':.10},target);
-  for(const [a,b] of RaceAtelier.allBarriers(course)){(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#17201f','stroke-width':.62,'stroke-linecap':'round'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#f8f6ef','stroke-width':.44,'stroke-linecap':'butt'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#d72c39','stroke-width':.44,'stroke-dasharray':'.48 .48','stroke-linecap':'butt'},target));}
+  svg('path',{...rail,stroke:'var(--tl-muted)','stroke-width':.10},target);
+  for(const [a,b] of RaceAtelier.allBarriers(course)){(svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'var(--tl-carbon)','stroke-width':.62,'stroke-linecap':'round'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'var(--tl-white)','stroke-width':.44,'stroke-linecap':'butt'},target),svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'var(--tl-red)','stroke-width':.44,'stroke-dasharray':'.48 .48','stroke-linecap':'butt'},target));}
   if (boundaries.length !== 2) return;
 
   const kerbs = svg('g',{'clip-path':`url(#${prefix}asphalt-clip)`},target);
@@ -820,7 +820,7 @@ function draw(active, choices) {
     if (start === finish) {
       svg('line',{...endpoints,stroke:'#121a1e','stroke-width':.54});
       for (const side of [-1,1]) {
-        svg('line',{...view.stripe(side*.13),stroke:'#f2eee2','stroke-width':.26,
+        svg('line',{...view.stripe(side*.13),stroke:'var(--tl-white)','stroke-width':.26,
           'stroke-dasharray':'.26 .26','stroke-dashoffset':side < 0 ? 0 : .26});
       }
       const translate=directionPosition(view,endpoints),angle=view.angle;
@@ -867,7 +867,7 @@ function draw(active, choices) {
     });
     const marker = svg('g',attributes);
     svg('rect',{x:-.49,y:-.49,width:.98,height:.98,fill:'transparent'},marker);
-    svg('circle',{class:'choice-ring',r:choice.center ? .42 : .34,fill:'#101d22','fill-opacity':.28,
+    svg('circle',{class:'choice-ring',r:choice.center ? .42 : .34,fill:'var(--tl-carbon)','fill-opacity':.28,
       stroke:color,'stroke-opacity':chosen ? 1 : .75,
       ...(choice.offTrack && !choice.blocked ? {'stroke-dasharray':'.16 .10'} : {}),
       'stroke-width':chosen ? .16 : choice.center ? .13 : .08},marker);
@@ -991,7 +991,7 @@ function finishCelebration(overlay,reduced){
   canvas.className='finish-particle-canvas';canvas.setAttribute('aria-hidden','true');
   overlay.append(canvas);
   const ctx=canvas.getContext('2d');if(!ctx)return;
-  const start=performance.now(),palette=['#f5bf63','#a6f2d7','#f2eee2','#d1f895'];
+  const start=performance.now(),palette=['#f5bf63','#a6f2d7','var(--tl-white)','var(--tl-turquoise)'];
   function draw(t){
     if(!canvas.isConnected)return;
     const w=overlay.clientWidth,h=overlay.clientHeight,d=Math.min(devicePixelRatio||1,2);
@@ -1131,7 +1131,7 @@ function startReplay() {
   fullView(scene,fieldBounds(courseFor(room)));
   drawSurface(courseFor(room),scene);
   const finishLine=RaceAtelier.gateView(finish).stripe();
-  svg('line',{...finishLine,stroke:'#f2eee2','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
+  svg('line',{...finishLine,stroke:'var(--tl-white)','stroke-width':.38,'stroke-dasharray':'.30 .23'},scene);
   const players = room.players;
   const cars = players.map((player,index) => player.equipment?.vehicle&&!RaceGarage.isShape(player.equipment.vehicle)?RaceGarage.car(scene,player.equipment.vehicle,pilotColor(index)):drawFormulaCar(scene,pilotColor(index)));
   const paths = players.map(player => makeReplayPath(player.trail));

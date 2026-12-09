@@ -26,15 +26,15 @@ export async function mount(scope){
   board.replaceChildren();const t=sim.track;
   const points=t.boundaries.flat(),minX=Math.min(...points.map(p=>p[0]))-4,minY=Math.min(...points.map(p=>p[1]))-4,maxX=Math.max(...points.map(p=>p[0]))+4,maxY=Math.max(...points.map(p=>p[1]))+4;
   wide={x:minX,y:minY,w:maxX-minX,h:maxY-minY};view={...wide};
-  const defs=svg('defs',{}),pattern=svg('pattern',{id:'cinema-grid',width:1,height:1,patternUnits:'userSpaceOnUse'},defs);svg('path',{d:'M0 1V0H1',fill:'none',stroke:'#bed1c2','stroke-width':.045,opacity:.27},pattern);
+  const defs=svg('defs',{}),pattern=svg('pattern',{id:'cinema-grid',width:1,height:1,patternUnits:'userSpaceOnUse'},defs);svg('path',{d:'M0 1V0H1',fill:'none',stroke:'var(--tl-turquoise)','stroke-width':.045,opacity:.27},pattern);
   const road=t.boundaries.map(p=>'M'+p.map(v=>v.join(',')).join('L')+'Z').join(' ');
-  svg('rect',{x:minX-200,y:minY-200,width:wide.w+400,height:wide.h+400,fill:'#192a25'});
-  svg('path',{d:road,fill:'#52605e','fill-rule':'evenodd',stroke:'#afc2b9','stroke-width':.15});
+  svg('rect',{x:minX-200,y:minY-200,width:wide.w+400,height:wide.h+400,fill:'var(--tl-carbon)'});
+  svg('path',{d:road,fill:'var(--tl-border)','fill-rule':'evenodd',stroke:'var(--tl-muted)','stroke-width':.15});
   svg('rect',{x:minX-200,y:minY-200,width:wide.w+400,height:wide.h+400,fill:'url(#cinema-grid)'});
   const gate=RaceAtelier.gateView(t.finish);
-  svg('line',{...gate.stripe(),stroke:'#111b19','stroke-width':.52});
-  for(const side of [-1,1])svg('line',{...gate.stripe(side*.13),stroke:'#f1efe6','stroke-width':.26,'stroke-dasharray':'.26 .26','stroke-dashoffset':side<0?0:.26});
-  for(const [a,b] of RaceAtelier.allBarriers(t)){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ecede5','stroke-width':.36});svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#df675a','stroke-width':.36,'stroke-dasharray':'.5 .5'});}
+  svg('line',{...gate.stripe(),stroke:'var(--tl-carbon)','stroke-width':.52});
+  for(const side of [-1,1])svg('line',{...gate.stripe(side*.13),stroke:'var(--tl-white)','stroke-width':.26,'stroke-dasharray':'.26 .26','stroke-dashoffset':side<0?0:.26});
+  for(const [a,b] of RaceAtelier.allBarriers(t)){svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#ecede5','stroke-width':.36});svg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'var(--tl-red)','stroke-width':.36,'stroke-dasharray':'.5 .5'});}
   trails=sim.room.players.map(p=>{const group=svg('g',{});RaceGarage.trail(group,'',p.color,el('cinema-trail').value,.19);return group;});
   visuals=sim.room.players.map(p=>RaceGarage.car(board,p.equipment.vehicle,p.color));
   poses=sim.room.players.map(p=>({x:p.x,y:p.y,angle:RaceAtelier.gateView(t.start).angle}));

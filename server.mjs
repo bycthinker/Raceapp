@@ -185,6 +185,35 @@ const files = new Map([
 ]);
 
 // Les liens du menu fonctionnent aussi avec les noms de fichiers du ZIP.
+for (const name of [
+  'barlow-condensed-LICENSE.txt',
+  'barlow-condensed-latin-600-normal.woff2',
+  'barlow-condensed-latin-700-italic.woff2',
+  'barlow-condensed-latin-700-normal.woff2',
+  'barlow-condensed-latin-800-normal.woff2',
+  'exo-2-LICENSE.txt',
+  'exo-2-latin-wght-italic.woff2',
+  'exo-2-latin-wght-normal.woff2',
+  'inter-LICENSE.txt',
+  'inter-latin-wght-normal.woff2'
+]) {
+  const path = 'fonts/' + name;
+  files.set('/' + path, [path, name.endsWith('.woff2') ? 'font/woff2' : 'text/plain']);
+}
+// Keep the downloadable editor usable offline, including its typefaces and licences.
+async function standaloneEditor() {
+  const localFile = name => readFile(new URL('./' + name, import.meta.url));
+  const template = (await localFile('Raceapp-Createur-de-circuits.html')).toString();
+  let theme = (await localFile('tacticlap-brand.css')).toString();
+  for (const match of [...theme.matchAll(/url\('\/(fonts\/[\w.-]+\.woff2)'\)/g)]) {
+    const bytes = await localFile(match[1]);
+    theme = theme.replace(match[0], "url('data:font/woff2;base64," + bytes.toString('base64') + "')");
+  }
+  for (const family of ['inter', 'exo-2', 'barlow-condensed']) {
+    theme += '\n/* ' + (await localFile('fonts/' + family + '-LICENSE.txt')).toString() + ' */';
+  }
+  return template.replace('<link rel="stylesheet" href="/tacticlap-brand.css">', () => '<style>' + theme + '</style>');
+}
 for (const [filename, type] of [...files.values()]) {
   if (filename.endsWith('.html')) files.set('/'+filename,[filename,type]);
 }
@@ -250,6 +279,8 @@ createServer(async (incoming,outgoing) => {
       const screen=type.startsWith('text/html')&&name!=='Raceapp-Createur-de-circuits.html';
       if(['atelier.html','Raceapp-Createur-de-circuits.html'].includes(name)&&!isMaster(await profiles.getUser(new Request(url,{headers:incoming.headers})))){
         response=new Response('Atelier réservé aux créateurs.',{status:403,headers:{'Cache-Control':'no-store'}});
+      }else if(name==='Raceapp-Createur-de-circuits.html'){
+        response=new Response(await standaloneEditor(),{headers:{'Content-Type':type,'Cache-Control':'no-cache'}});
       }else if(screen&&!isView){
         response=new Response(await readFile(new URL('./shell.html',import.meta.url)),{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
       }else if(screen){
