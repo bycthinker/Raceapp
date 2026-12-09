@@ -1,11 +1,11 @@
 {
-  "name": "Raceapp",
-  "short_name": "Raceapp",
+  "name": "TacticLap",
+  "short_name": "TacticLap",
   "id": "/",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#101b18",
-  "theme_color": "#101b18",
+  "background_color": "#11151C",
+  "theme_color": "#11151C",
   "icons": [
     {
       "src": "/app-icon-192.png",

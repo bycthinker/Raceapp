@@ -3,8 +3,14 @@ export async function mount(scope){
  await RaceProfile.ready;if(signal.aborted)return;
  let data,busy=false,searching=null;
  const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
- async function act(body){if(busy)return;busy=true;try{const next=await RaceProfile.request('/api/factions',body);if(signal.aborted)return;data=next;searching=data.searching;el('faction-status').textContent='';render();}catch(e){if(!signal.aborted)el('faction-status').textContent=e.message;}finally{busy=false;}}
+ async function act(body){if(busy)return;busy=true;try{const next=await RaceProfile.request('/api/factions',body);if(signal.aborted)return;data=next;
+ if(body.action==='join'&&data.me&&new URLSearchParams(location.search).has('choix')){
+   const target=new URL(new URLSearchParams(location.search).get('retour')||'/',location.origin);
+   if(target.origin===location.origin){RaceView.navigate(target.href,true);return;}
+ }
+ searching=data.searching;el('faction-status').textContent='';render();}catch(e){if(!signal.aborted)el('faction-status').textContent=e.message;}finally{busy=false;}}
  function render(){
+  if(!data.me&&new URLSearchParams(location.search).has('choix'))el('faction-status').textContent='Choisis ton écurie pour prendre le départ.';
   const cards=el('faction-cards');cards.replaceChildren();
   for(const f of data.factions){const card=node('article',undefined,'faction-card');card.style.setProperty('--faction',f.color);const badge=node('div',f.symbol,'faction-badge');card.append(badge,node('strong',f.name),node('small',f.members+' membre'+(f.members===1?'':'s')));const b=node('button',data.me===f.id?'✓ Mon écurie':data.me?'Changer':'Rejoindre');b.type='button';b.disabled=!RaceProfile.user||data.me===f.id||Boolean(data.me&&Date.now()<data.changeAt);b.onclick=()=>{if(!data.me||confirm('Changer d’écurie pour au moins sept jours ?'))void act({action:'join',faction:f.id});};card.append(b);cards.append(card);}
   el('faction-search').hidden=!data.me;

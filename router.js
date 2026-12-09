@@ -7,7 +7,7 @@ function publicURL(value){const url=new URL(value,location.href);if(url.origin!=
 const href=u=>u.pathname+u.search+u.hash;
 async function navigate(value,{replace=false,pop=false}={}){
  const url=publicURL(value);if(!url)return false;
- const id=++sequence;loading=true;status.hidden=false;status.textContent='Raceapp · Chargement…';
+ const id=++sequence;loading=true;status.hidden=false;status.textContent='TacticLap · Chargement…';
  try{
    const key=url.pathname==='/'&&url.searchParams.has('salle')?'online':routes.get(url.pathname);
    const response=await fetch('/_view/'+key+'.html',{cache:'no-store'});
@@ -26,7 +26,7 @@ async function navigate(value,{replace=false,pop=false}={}){
    }
    if(!pop&&href(url)!==href(new URL(location.href)))history[replace?'replaceState':'pushState']({raceapp:true},'',href(url));
    current=url;
-   document.title=parsed.title||'Raceapp';
+   document.title=parsed.title||'TacticLap';
    document.body.className=parsed.body.className;document.body.style.cssText=parsed.body.style.cssText;
    document.documentElement.className=parsed.documentElement.className;
    const root=document.createElement('div');root.id='race-screen';
@@ -41,6 +41,9 @@ async function navigate(value,{replace=false,pop=false}={}){
    if(id!==sequence||scope.signal.aborted)return false;
    await RaceProfile.ready;
    if(id!==sequence||scope.signal.aborted)return false;
+   if(['local','online','tutorial'].includes(key)&&RaceProfile.user&&RaceProfile.user.faction===null){
+     return navigate('factions.html?choix=1&retour='+encodeURIComponent(href(url)),{replace:true});
+   }
    await pad.mount(scope);
    if(screenModule)await screenModule.mount(scope);
    if(id!==sequence||scope.signal.aborted)return false;

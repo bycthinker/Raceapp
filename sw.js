@@ -1,4 +1,4 @@
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('push',e=>{let p={};try{p=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(p.title||'Raceapp',{body:p.body||'Une course t’attend.',icon:'/app-icon.svg',tag:p.url||'raceapp',data:{url:p.url||'/'}}));});
+self.addEventListener('push',e=>{let p={};try{p=e.data.json()}catch{}e.waitUntil(self.registration.showNotification(p.title||'TacticLap',{body:p.body||'Une course t’attend.',icon:'/app-icon.svg',tag:p.url||'raceapp',data:{url:p.url||'/'}}));});
 self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL(e.notification.data?.url||'/',self.location.origin);if(url.origin!==self.location.origin)return;e.waitUntil(self.clients.openWindow(url.href));});

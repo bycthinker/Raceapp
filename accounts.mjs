@@ -62,7 +62,7 @@ export async function accounts(db) {
     const path = new URL(request.url).pathname;
     if(path==='/api/account'&&request.method==='GET'){
       const identity=user?await db.get('SELECT email,verified FROM email_identities WHERE owner=$1',user.id):null;
-      return response({user:user?{...user,email:identity?.email||null,emailVerified:Boolean(identity?.verified)}:null,progress:user?await xp.get(user.id):null,mailReady:mailReady(),privacy:{controller:process.env.PRIVACY_CONTROLLER||null,contact:process.env.PRIVACY_CONTACT||null}});
+      return response({user:user?{...user,faction:(await db.get('SELECT faction FROM faction_members WHERE owner=$1',user.id))?.faction??null,email:identity?.email||null,emailVerified:Boolean(identity?.verified)}:null,progress:user?await xp.get(user.id):null,mailReady:mailReady(),privacy:{controller:process.env.PRIVACY_CONTROLLER||null,contact:process.env.PRIVACY_CONTACT||null}});
     }
     if(request.method==='POST'&&['/api/account/email','/api/account/forgot','/api/account/verify','/api/account/reset'].includes(path)){
       if(!mailReady())return fail('Service e-mail non configuré.',503);

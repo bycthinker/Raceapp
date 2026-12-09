@@ -2,7 +2,7 @@ globalThis.RaceShare=(()=>{
  function info(origin=location.origin){
   // Always share the public home page, never a room code, account or token.
   const url=new URL('/',origin).href;
-  return {title:'Raceapp — Early Access',text:'Viens jouer à Raceapp ! Un jeu de course stratégique gratuit, en ligne et sur papier quadrillé numérique. 🏁',url};
+  return {title:'TacticLap — Early Access',text:'Viens jouer à TacticLap ! Un jeu de course stratégique gratuit, en ligne et sur papier quadrillé numérique. 🏁',url};
  }
  function links(data=info()){
   const full=data.text+'\n'+data.url;

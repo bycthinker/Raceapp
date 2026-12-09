@@ -1,0 +1,58 @@
+/* TacticLap Brand Kit v1.0. Font families must be loaded separately. */
+:root {
+  --tl-carbon: #11151C;
+  --tl-white: #F5F5F5;
+  --tl-turquoise: #00D9C5;
+  --tl-red: #FF3B30;
+  --tl-surface: #1C222C;
+  --tl-border: #303946;
+  --tl-muted: #9CA8B8;
+  --tl-font-title: 'Exo 2', system-ui, sans-serif;
+  --tl-font-racing: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --tl-font-body: 'Inter', system-ui, sans-serif;
+  --tl-radius: 8px;
+  --tl-radius-panel: 12px;
+}
+
+body.menu-scene {
+  --ink: var(--tl-carbon);
+  --text: var(--tl-white);
+  --edge: var(--tl-border);
+  --dim: var(--tl-muted);
+  --lime: var(--tl-turquoise);
+  color: var(--text);
+  background: var(--ink);
+  font-family: var(--tl-font-body);
+}
+body.menu-scene.grid-scene::before { --grid-color: rgb(0 217 197 / .10); }
+.menu-scene .brand img { width: clamp(110px, 28vw, 190px); height: auto; display: block; }
+.menu-scene .brandbar { padding-block: 10px; }
+.menu-scene .page { max-width: 860px; }
+.menu-scene h1, .menu-scene h2, .replay-summary strong { font-family: var(--tl-font-title); }
+.menu-scene .card strong, .menu-scene .tagline, .pilot-badge b, .replay-summary button { font-family: var(--tl-font-racing); }
+.menu-scene .card:not(.feature), .menu-scene .beta-banner, .menu-scene .friends-pop, .menu-scene #home-friends summary, .menu-scene .home-settings summary, .menu-scene .pwa-actions button { background: var(--tl-surface); border-color: var(--tl-border); color: var(--tl-white); }
+.menu-scene .card:hover, .menu-scene .card:focus-visible { border-color: var(--tl-turquoise); }
+.menu-scene .feature { background: var(--tl-turquoise); border-color: var(--tl-turquoise); }
+.menu-scene .feature figure { background-color: #47cbbf; }
+.menu-scene .feature-copy { border: 0; }
+.menu-scene .feature .meta { color: var(--tl-carbon); }
+.menu-scene :is(.beta-banner a,#version) { color: var(--tl-turquoise); }
+.menu-scene #friends-plus { background: var(--tl-red); color: var(--tl-carbon); }
+body .shell.replaying { background: var(--tl-carbon); }
+.shell .replay-summary, .shell .replay-reveal { background: var(--tl-surface); border-color: var(--tl-border); color: var(--tl-white); }
+.shell .replay-summary button { background: var(--tl-turquoise); color: var(--tl-carbon); }
+@media (max-width: 570px) {
+  .menu-scene .brandbar { gap: 8px; }
+  .menu-scene .brandbar #version { display: none; }
+  .menu-scene .brandbar .pilot-badge { margin-left: auto; }
+  .menu-scene .brandbar #home-friends { margin-left: 0; }
+}
+body.grid-scene:has(:is(.garage-page,.profile-page)) {
+  background-color: var(--tl-carbon);
+  color: var(--tl-white);
+  font-family: var(--tl-font-body);
+  --grid-color: rgb(0 217 197 / .10);
+}
+:is(.garage-page,.profile-page) :is(h1,h2) { font-family: var(--tl-font-title); color: var(--tl-white); }
+body :is(.garage-page,.profile-page) a { color: var(--tl-turquoise); }
+.garage-page .garage-preview,.profile-page [data-progression] { background: var(--tl-surface); border-color: var(--tl-border); }

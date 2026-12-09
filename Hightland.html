@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Créateur de circuits · Raceapp</title>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Créateur de circuits · TacticLap</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12211d;color:#172922;font:16px/1.45 "DM Sans",system-ui,sans-serif}main{max-width:1480px;margin:auto;padding:14px clamp(12px,3vw,48px) 32px}header{display:flex;gap:14px;align-items:center;color:#f3f4e8;padding:8px 0 16px}header a{color:#cfebac;text-decoration:none}h1{font-size:clamp(26px,4vw,48px);letter-spacing:-.065em;margin:0}article{display:grid;grid-template-columns:minmax(0,1fr) 260px;background:#f6f5e9;border-radius:16px;overflow:hidden}section{min-width:0}aside{padding:20px;border-left:1px solid #c3caba;display:flex;flex-direction:column;gap:11px}label{display:block;font-weight:650}button,select,input{font:inherit}button,select,input[type=text]{background:#fffef5;border:1px solid #aab8aa;border-radius:8px;padding:8px 12px;color:inherit;min-height:42px}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.primary{background:#205143;color:#fff;border-color:#205143}.tools{display:flex;flex-wrap:wrap;gap:7px;padding:10px}.sheet{background:#f4f3dd;width:100%;display:block;touch-action:none;cursor:crosshair;user-select:none}#hint{min-height:44px;padding:8px 14px;margin:0;border-top:1px solid #c3caba;color:#344a40}input[type=range]{width:100%;accent-color:#245745}output{float:right;font-variant-numeric:tabular-nums}hr{border:0;border-top:1px solid #cad1bf;width:100%}select,input[type=text]{width:100%}#test{background:#cced87}.start{pointer-events:none}@media(max-width:760px){article{display:block}aside{border:0;border-top:1px solid #c3caba;display:grid;grid-template-columns:1fr 1fr;padding:12px}aside label,aside hr,#shelf{grid-column:1/-1}.tools button{font-size:14px;padding:6px 9px}header{padding-top:0}}
 aside .studio-download{color:#1d4d3b;grid-column:1/-1}#sheet *{pointer-events:none}aside small,aside .file-field,aside .files-title{grid-column:1/-1}aside .file-field{font-size:.9rem}aside .file-field input{display:block;margin-top:5px;max-width:100%}aside .files-title{font-weight:750;margin:0}</style><style>/* Le décor bouge indépendamment de la piste et des zones tactiles. */
@@ -380,7 +380,7 @@ globalThis.RaceAtelier=(()=>{
   }
   function toFile(d){return {format:'raceapp-circuit',version:1,circuit:clean(d)};}
   function fromFile(file){
-    if(file?.format!=='raceapp-circuit'||file.version!==1)fail('Choisis un fichier de circuit Raceapp au format JSON version 1.');
+    if(file?.format!=='raceapp-circuit'||file.version!==1)fail('Choisis un fichier de circuit TacticLap au format JSON version 1.');
     return clean(file.circuit);
   }
   async function addOfficial(picker,courses) {

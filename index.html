@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b18">
-  <title>Raceapp · Menu principal</title>
+  <meta name="theme-color" content="#11151C">
+  <title>TacticLap · Menu principal</title>
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="manette.css"><script src="manette.js"></script>
   <script src="profile.js"></script><script defer src="stats.js"></script>
@@ -22,15 +22,15 @@
   </svg>
   <div class="page">
     <header class="brandbar">
-      <div class="brand"><span class="flag" aria-hidden="true"></span>Raceapp</div>
-      <span class="tagline">Course sur quadrillage</span>
-      <a class="pilot-link" data-profile href="compte.html">Compte pilote</a>
-      <data id="version" value="0.9.17.13">v0.9.17.13 · Early Access</data>
+      <div class="brand"><img src="/logo-wordmark-dark.svg" alt="TacticLap"></div>
+      <span class="tagline">THINK. RACE. WIN.</span>
+      <a class="pilot-badge" href="compte.html" aria-label="Compte pilote"><svg viewBox="-12 -12 24 24" aria-hidden="true"></svg><b>Compte</b></a>
+      <data id="version" value="0.9.17.14">v0.9.17.14 · Early Access</data>
 <details id="home-friends" class="home-friends" hidden><summary aria-label="Amis"><svg aria-hidden="true" width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="7" r="4"/><path d="M2 21v-2a8 8 0 0 1 16 0v2m1-17a4 4 0 0 1 0 7m1 3q3 1 3 6"/></svg> <b id="friends-total">·</b><i id="friends-plus" hidden>+</i></summary><div class="friends-pop"><div class="home-friends-head"><h2 id="home-friend-count">Amis connectés</h2><a href="compte.html#friends-settings">Mes amis →</a></div><div id="home-friend-list"></div><a id="home-friend-requests" href="compte.html#friends-settings" hidden></a></div></details>
     </header>
     <main>
-      <section class="beta-banner"><strong>Early Access gratuit</strong><p>Raceapp est en bêta. <a href="feedback.html">Signaler un bug ou proposer une idée →</a></p><div id="beta-announcements"></div><div class="pwa-actions"><button type="button" id="share-app" aria-expanded="false" aria-controls="share-options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-4m-6 8 6 4"/></svg>Partager</button><button type="button" id="install-app" hidden aria-expanded="false" aria-controls="install-options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span id="install-label">Installer</span></button></div><div id="share-options" class="pwa-panel pwa-share-panel" hidden><div class="pwa-share-links"><a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a><a id="share-email">E-mail</a><button type="button" id="share-copy">Copier le lien</button></div><input id="share-url" type="url" aria-label="Lien public du jeu" readonly hidden></div><div id="install-options" class="pwa-panel" hidden><strong id="install-title">Installer Raceapp</strong><p id="install-description"></p><ol id="install-steps"></ol><p id="install-browser-note">Si tu as ouvert le lien depuis WhatsApp, Instagram ou une autre application, ouvre-le d’abord dans ton navigateur habituel.</p><details><summary>Autres appareils</summary><div id="install-other-platforms"></div></details><small>Application web gratuite, sans passer par un store. Une connexion Internet reste nécessaire pour jouer.</small></div><p id="pwa-status" role="status" aria-live="polite"></p><a id="master-link" href="master.html" hidden>Accès Master →</a></section>
-      <div class="pilot-progression" data-progression hidden></div><h1 id="play-title">Jouer</h1>
+      <section class="beta-banner"><strong>Early Access gratuit</strong><p>TacticLap est en bêta. <a href="feedback.html">Signaler un bug ou proposer une idée →</a></p><div id="beta-announcements"></div><div class="pwa-actions"><button type="button" id="share-app" aria-expanded="false" aria-controls="share-options"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10 6-4m-6 8 6 4"/></svg>Partager</button><button type="button" id="install-app" hidden aria-expanded="false" aria-controls="install-options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span id="install-label">Installer</span></button></div><div id="share-options" class="pwa-panel pwa-share-panel" hidden><div class="pwa-share-links"><a id="share-whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a><a id="share-email">E-mail</a><button type="button" id="share-copy">Copier le lien</button></div><input id="share-url" type="url" aria-label="Lien public du jeu" readonly hidden></div><div id="install-options" class="pwa-panel" hidden><strong id="install-title">Installer TacticLap</strong><p id="install-description"></p><ol id="install-steps"></ol><p id="install-browser-note">Si tu as ouvert le lien depuis WhatsApp, Instagram ou une autre application, ouvre-le d’abord dans ton navigateur habituel.</p><details><summary>Autres appareils</summary><div id="install-other-platforms"></div></details><small>Application web gratuite, sans passer par un store. Une connexion Internet reste nécessaire pour jouer.</small></div><p id="pwa-status" role="status" aria-live="polite"></p><a id="master-link" href="master.html" hidden>Accès Master →</a></section>
+      <h1 id="play-title">Jouer</h1>
       <nav class="races" aria-labelledby="play-title">
         <a class="card feature" href="online.html">
           <figure id="rotation-preview" hidden><svg aria-hidden="true"><path fill="#eff3da" fill-rule="evenodd" stroke="#283c2d" stroke-width=".6"></path></svg><figcaption></figcaption></figure>
@@ -54,15 +54,9 @@
         <a class="card" href="local.html?mode=relay"><svg class="icon" aria-hidden="true"><use href="#screen"/></svg><span><strong>Relais en équipe</strong><span class="meta">2 équipes · 4 pilotes</span></span><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
         <a class="card" href="online.html?mode=async"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span><strong>Course en différé</strong><span class="meta">Joue à ton rythme · Plusieurs courses</span></span><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
       </nav>
-      <h2 id="extra-title">Hors course</h2>
-      <nav class="tools" aria-labelledby="extra-title"><a class="card" href="factions.html"><span class="icon" aria-hidden="true">🛡</span><strong>Écuries et coéquipiers</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a><a class="card" href="ranking.html"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg><strong>Classement Elo</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a><a class="card" href="achievements.html"><span class="icon" aria-hidden="true">🏆</span><strong>Succès et trophées</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a><a class="card" href="garage.html"><svg class="icon" aria-hidden="true"><use href="#chip"/></svg><strong>Mon garage</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="card" href="atelier.html"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg><strong>Créer un circuit</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="card" href="tutorial.html"><svg class="icon" aria-hidden="true"><use href="#book"/></svg><strong>Tutoriel de pilotage</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
-        <a class="card" href="stats.html"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg><strong>Mes statistiques</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a>
-      </nav>
-      <div class="pad-settings"><label><input type="checkbox" data-pad-toggle checked> Commandes à la manette</label><span data-pad-status role="status">Détection de la manette…</span></div>
+<nav class="tools" aria-label="Actions"><a class="card" href="tutorial.html"><svg class="icon" aria-hidden="true"><use href="#book"/></svg><strong>Tutoriel de pilotage</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a><a class="card" id="create-track" hidden href="atelier.html"><svg class="icon" aria-hidden="true"><use href="#pencil"/></svg><strong>Créer un circuit</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a><a class="card" href="garage.html"><svg class="icon" aria-hidden="true"><use href="#chip"/></svg><strong>Mon garage</strong><svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg></a></nav><details class="home-settings"><summary>Réglages</summary>      <div class="pad-settings"><label><input type="checkbox" data-pad-toggle checked> Commandes à la manette</label><span data-pad-status role="status">Détection de la manette…</span></div>
       <div class="music-settings"><button type="button" id="music-toggle" aria-pressed="true">Couper la musique</button><label for="music-volume">Volume</label><input id="music-volume" type="range" min="0" max="100" value="20"></div>
-    </main>
+</details>    </main>
   </div>
 <script src="music.js"></script>
 </body>

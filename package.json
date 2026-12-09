@@ -11,7 +11,7 @@
     "archive": "node scripts/archive.mjs",
     "circuit:import": "node scripts/import-circuit.mjs"
   },
-  "version": "0.9.17-13",
+  "version": "0.9.17-14",
   "dependencies": {
     "pg": "^8.16.3",
     "web-push": "^3.6.7"

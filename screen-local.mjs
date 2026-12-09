@@ -436,7 +436,7 @@ if(solo || ai){
   document.querySelector('.mast p').textContent=(solo?'Solo':'Contre l’IA');
   entry.querySelector('p').textContent=solo?'Termine la course en un minimum de manches.':'Le pilote automatique joue après toi.';
   if(ai){
-    names[1]='Raceapp IA';
+    names[1]='TacticLap IA';
     const label=document.createElement('label');label.htmlFor='ai-level';label.textContent='Difficulté de l’IA';
     const level=document.createElement('select');level.id='ai-level';
     for(const [value,title] of [['easy','Rookie · Facile'],['normal','Amateur · Normal'],['hard','Pro · Difficile'],['expert','Expert']])level.add(new Option(title,value));
@@ -972,6 +972,7 @@ function stopReplay() {
   cancelFinishSequence();
   if (!replayRun) return;
   cancelAnimationFrame(replayRun.frame);
+  replayRun.controls?.forEach(node=>node.remove());
   replayRun = null;
   updateReplayControls();
   if (room && room.state !== 'lobby') drawMinimap(courseFor(room));
@@ -1140,6 +1141,20 @@ function startReplay() {
   const headings = players.map(() => RaceAtelier.gateView(start).angle);
   const run = {frame:0,paused:false,last:null,elapsed:0,tick:null};
   replayRun = run;
+  const cockpit=document.createElement('section');cockpit.className='replay-summary';
+  const heading=document.createElement('strong');heading.textContent=byId('status').textContent;
+  const buttons=document.createElement('div');
+  function action(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;buttons.append(b);}
+  action('Rejouer',()=>{stopReplay();startRace();});
+  action('Revoir le replay',()=>{stopReplay();startReplay();});
+  action('Fermer',stopReplay);
+  const order=document.createElement('p');
+  order.textContent=standings(room).map(row=>row.rank+'. '+row.player.name+(row.player.forfeit?' (forfait)':'')).join(' · ');
+  action('Pause',()=>{if(run.elapsed<duration+1300){byId('replay-pause').click();buttons.lastChild.textContent=run.paused?'Reprendre':'Pause';}});
+  cockpit.append(heading,order,buttons);scene.parentNode.append(cockpit);
+  const reveal=document.createElement('button');reveal.type='button';reveal.className='replay-reveal';reveal.textContent='Résumé';scene.parentNode.append(reveal);
+  cockpit.hidden=true;reveal.onclick=()=>{cockpit.hidden=!cockpit.hidden;};
+  run.controls=[cockpit,reveal];
 
   function positionCar(path,index,time) {
     const {x,y,heading} = path.pose(time,headings[index]);
@@ -1157,7 +1172,7 @@ function startReplay() {
     const progress = Math.min(1,run.elapsed/duration);
     paths.forEach((path,index) => positionCar(path,index,progress*path.moves));
     if (run.elapsed >= duration+1300) {
-      stopReplay();
+      cockpit.hidden=false;
     } else {
       run.frame = requestAnimationFrame(run.tick);
     }
@@ -1165,7 +1180,7 @@ function startReplay() {
   updateReplayControls();
   run.frame = requestAnimationFrame(timestamp => {
     if(replayRun!==run)return;
-    try{scene.scrollIntoView({block:'center',behavior:'auto'});}catch{scene.scrollIntoView();}
+
     run.tick(timestamp);
   });
 }

@@ -168,6 +168,8 @@ const files = new Map([
   ['/compte',['compte.html','text/html; charset=utf-8']],
   ['/compte.js',['compte.js','text/javascript']],
   ['/ui.css',['ui.css','text/css']],
+  ['/logo-wordmark-dark.svg',['logo-wordmark-dark.svg','image/svg+xml']],
+  ['/tacticlap-brand.css',['tacticlap-brand.css','text/css']],
   ['/home.css',['home.css','text/css']],
   ['/mainland.svg',['mainland.svg','image/svg+xml']],
   ['/hightland.svg',['hightland.svg','image/svg+xml']],
@@ -246,7 +248,9 @@ createServer(async (incoming,outgoing) => {
       const path=isView?url.pathname.slice(6):url.pathname;
       const [name,type]=files.get(path==='/'&&url.searchParams.has('salle')?'/online':path);
       const screen=type.startsWith('text/html')&&name!=='Raceapp-Createur-de-circuits.html';
-      if(screen&&!isView){
+      if(['atelier.html','Raceapp-Createur-de-circuits.html'].includes(name)&&!isMaster(await profiles.getUser(new Request(url,{headers:incoming.headers})))){
+        response=new Response('Atelier réservé aux créateurs.',{status:403,headers:{'Cache-Control':'no-store'}});
+      }else if(screen&&!isView){
         response=new Response(await readFile(new URL('./shell.html',import.meta.url)),{headers:{'Content-Type':type,'Cache-Control':'no-store'}});
       }else if(screen){
         let content=await readFile(new URL('./'+name,import.meta.url),'utf8');

@@ -106,6 +106,7 @@ export async function api(request, store, user=null) {
       }else if(Object.hasOwn(seasonCourses,course)&&!design)selected=seasonCourses[course];
       else throw new GameError('Circuit inconnu.');
       const faction=(await store.faction(user.id))?.faction??null;
+      if(user&&!faction)throw new GameError('Choisis ton écurie avant la course.',409);
       const newToken = crypto.randomUUID();
       const player = {...racer(user.name,newToken,0,selected),moveHelp:moveHelp===true,accountId:user.id,faction,...(team?{team:0}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color)};
       for (let attempt = 0; attempt < 8; attempt++) {
@@ -146,6 +147,7 @@ export async function api(request, store, user=null) {
       const { name,shape,color,vehicle,moveHelp,rankedConsent } = await request.json();
       if(room.ranked&&rankedConsent!==true)throw new GameError('Ce salon est classé. Coche l’accord Elo avant de rejoindre.',409);
       const faction=user?(await store.faction(user.id))?.faction??null:null;
+      if(user&&!faction)throw new GameError('Choisis ton écurie avant la course.',409);
       let team;if(room.teamMode){team=await store.invitedTeam(room,user.id);if(team!==undefined&&room.players.filter(p=>p.team===team).length>=2)throw new GameError('L’équipe qui t’a invité est déjà complète.',409);team??=assignTeam(room.players,faction);}
       newToken = crypto.randomUUID();
       room.players.push({...racer(user?.name ?? playerName(name),newToken,room.players.length,courseFor(room)),moveHelp:moveHelp===true,accountId:user?.id,faction,...(room.teamMode?{team}:{}),equipment:await selectEquipment(store,user,vehicle),...appearance(shape,color,room.players)});

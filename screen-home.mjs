@@ -37,8 +37,20 @@ export async function mount(scope){
  setupCircuitPreview(scope);
  setupDistribution(document,signal);
  await RaceProfile.ready;if(signal.aborted)return;
- try{const beta=await RaceProfile.request('/api/beta');if(signal.aborted)return;document.getElementById('master-link').hidden=!beta.master;const list=document.getElementById('beta-announcements');for(const a of beta.announcements){const p=document.createElement('p');p.textContent=a.title+' — '+a.message;list.append(p);}}catch{}
+ try{const beta=await RaceProfile.request('/api/beta');if(signal.aborted)return;document.getElementById('master-link').hidden=!beta.master;document.getElementById('create-track').hidden=!beta.master;const list=document.getElementById('beta-announcements');for(const a of beta.announcements){const p=document.createElement('p');p.textContent=a.title+' — '+a.message;list.append(p);}}catch{}
+ const badge=document.querySelector('.pilot-badge');
+ const level=RaceProfile.progress?.level;
+ badge.querySelector('b').textContent=level??'Compte';
+ badge.setAttribute('aria-label',level?'Mon compte · Niveau '+level:'Compte pilote');
+ const symbol=badge.querySelector('svg');
+ RaceGarage.emblem(symbol,'helmet','currentColor');
  if(!RaceProfile.user)return;
+ Promise.all([RaceProfile.request('/api/garage'),RaceProfile.request('/api/factions')]).then(([gear,teams])=>{
+   if(signal.aborted)return;
+   symbol.replaceChildren();RaceGarage.emblem(symbol,gear.equipment.emblem,gear.color||'currentColor');
+   const team=teams.factions.find(f=>f.id===teams.me);
+   if(team)badge.style.borderColor=team.color;
+ }).catch(()=>{});
  const panel=document.getElementById('home-friends'),list=document.getElementById('home-friend-list'),heading=document.getElementById('home-friend-count');
  panel.hidden=false;
  let pending=false;

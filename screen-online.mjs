@@ -660,6 +660,7 @@ function stopReplay() {
   cancelFinishSequence();
   if (!replayRun) return;
   cancelAnimationFrame(replayRun.frame);
+  replayRun.controls?.forEach(node=>node.remove());
   replayRun = null;
   updateReplayControls();
   if (room && room.state !== 'lobby') drawMinimap(courseFor(room));
@@ -834,6 +835,20 @@ function startReplay() {
   const headings = players.map(() => RaceAtelier.gateView(start).angle);
   const run = {frame:0,paused:false,last:null,elapsed:0,tick:null};
   replayRun = run;
+  const cockpit=document.createElement('section');cockpit.className='replay-summary';
+  const heading=document.createElement('strong');heading.textContent=byId('status').textContent;
+  const buttons=document.createElement('div');
+  function action(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;buttons.append(b);}
+  action('Rejouer',()=>{stopReplay();byId('rematch-panel').hidden?goScreen(deferred?'online.html?mode=async':'online.html'):rematchVote('restart');});
+  action('Revoir le replay',()=>{stopReplay();startReplay();});
+  action('Fermer',stopReplay);
+  const order=document.createElement('p');
+  order.textContent=standings(room).map(row=>row.rank+'. '+row.player.name+(row.player.forfeit?' (forfait)':'')).join(' · ');
+  action('Pause',()=>{if(run.elapsed<duration+1300){byId('replay-pause').click();buttons.lastChild.textContent=run.paused?'Reprendre':'Pause';}});
+  cockpit.append(heading,order,buttons);scene.parentNode.append(cockpit);
+  const reveal=document.createElement('button');reveal.type='button';reveal.className='replay-reveal';reveal.textContent='Résumé';scene.parentNode.append(reveal);
+  cockpit.hidden=true;reveal.onclick=()=>{cockpit.hidden=!cockpit.hidden;};
+  run.controls=[cockpit,reveal];
 
   function positionCar(path,index,time) {
     const {x,y,heading} = path.pose(time,headings[index]);
@@ -851,7 +866,7 @@ function startReplay() {
     const progress = Math.min(1,run.elapsed/duration);
     paths.forEach((path,index) => positionCar(path,index,progress*path.moves));
     if (run.elapsed >= duration+1300) {
-      stopReplay();
+      cockpit.hidden=false;
     } else {
       run.frame = requestAnimationFrame(run.tick);
     }
@@ -859,7 +874,7 @@ function startReplay() {
   updateReplayControls();
   run.frame = requestAnimationFrame(timestamp => {
     if(replayRun!==run)return;
-    try{scene.scrollIntoView({block:'center',behavior:'auto'});}catch{scene.scrollIntoView();}
+
     run.tick(timestamp);
   });
 }
