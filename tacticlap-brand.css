@@ -56,3 +56,35 @@ body.grid-scene:has(:is(.garage-page,.profile-page)) {
 :is(.garage-page,.profile-page) :is(h1,h2) { font-family: var(--tl-font-title); color: var(--tl-white); }
 body :is(.garage-page,.profile-page) a { color: var(--tl-turquoise); }
 .garage-page .garage-preview,.profile-page [data-progression] { background: var(--tl-surface); border-color: var(--tl-border); }
+
+/* Give the iOS status area its own opaque strip as the menu scrolls. */
+body.menu-scene.grid-scene {
+  background-color: var(--tl-carbon);
+}
+body.menu-scene::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--tl-carbon);
+  z-index: 15;
+  pointer-events: none;
+}
+.menu-scene .page {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.menu-scene .brandbar {
+  flex-wrap: nowrap;
+  gap: clamp(6px, 2vw, 18px);
+  padding-block: 12px 18px;
+}
+.menu-scene .brand { min-width: 0; }
+.menu-scene .brand img { width: clamp(185px, 52vw, 300px); max-width: 100%; }
+.menu-scene .brandbar .pilot-badge { margin-left: auto; min-height: 44px; }
+.menu-scene .brandbar #home-friends { flex: none; margin-left: 0; }
+.menu-scene .beta-banner { margin-top: 24px; }
+@media (max-width: 760px) {
+  .menu-scene .brandbar :is(.tagline, #version) { display: none; }
+}
