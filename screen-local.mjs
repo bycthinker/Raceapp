@@ -535,6 +535,73 @@ function refreshNames() {
   updateColorChoices();
 }
 
+const cloudMode=(solo||ai)&&!tutorial&&!editorTest;
+let checkpoint=null, leaving=false;
+const saveNotice=document.createElement('p');
+saveNotice.setAttribute('role','status');
+saveNotice.className='save-notice';saveNotice.hidden=true;
+const retrySave=document.createElement('button');
+retrySave.type='button';retrySave.textContent='Réessayer';
+byId('race-dock').append(saveNotice);
+
+function newCheckpoint(revision=0){
+  return {revision,busy:false,job:null,blocked:false};
+}
+function saveCurrent(){
+  if(!checkpoint)return;
+  const {participants,savedSeats,...state}=room;
+  const circuit=checkpoint.revision===0&&room.course!=='r10'?rotation.circuits?.find(c=>c.id===room.course):undefined;
+  checkpoint.job=JSON.stringify({state,circuit,revision:checkpoint.revision,operation:crypto.randomUUID()});
+  void sendCheckpoint();
+}
+async function sendCheckpoint(){
+  const target=checkpoint,race=room;
+  if(!target?.job||target.busy||target.blocked)return;
+  target.busy=true;
+  saveNotice.hidden=false;saveNotice.textContent='Sauvegarde…';
+  try{
+    const response=await fetch('/api/account/local-save?race='+race.raceId,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:target.job,signal:AbortSignal.timeout(10000)
+    });
+    const data=await response.json();
+    if(!response.ok){
+      target.blocked=[401,403,409,410].includes(response.status);
+      throw new Error(data.error||'Sauvegarde indisponible.');
+    }
+    target.revision=data.revision??target.revision;target.job=null;
+    if(signal.aborted||checkpoint!==target)return;
+    saveNotice.hidden=true;
+    if(race.state==='finished')playFinishedReplay();
+    else scheduleAiTurn();
+  }catch(error){
+    if(signal.aborted||checkpoint!==target)return;
+    saveNotice.hidden=false;
+    saveNotice.textContent=target.blocked?error.message:'Coup non synchronisé. Vérifie ta connexion. ';
+    if(!target.blocked)saveNotice.append(retrySave);
+    else {const link=document.createElement('a');link.href='stats.html';link.textContent='Historique';saveNotice.append(' ',link);}
+    if(race.state==='finished')game.append(saveNotice);
+  }finally{target.busy=false;if(!signal.aborted&&checkpoint===target)render();}
+}
+retrySave.onclick=sendCheckpoint;
+window.addEventListener('online',sendCheckpoint);
+
+async function restoreCourse(id){
+  const saved=await RaceProfile.request('/api/account/local-save?race='+encodeURIComponent(id));
+  if(signal.aborted)return;
+  const state=saved.state;
+  if(!cloudMode||state.owner!==RaceProfile.user?.id||Boolean(state.difficulty)!==ai)throw Error('Compte ou mode incompatible.');
+  if(saved.circuit)seasonCourses[state.course]=RaceAtelier.build(saved.circuit);
+  if(!seasonCourses[state.course])throw Error('Le tracé sauvegardé est indisponible.');
+  if(!Array.from(trackPicker.options).some(o=>o.value===state.course))trackPicker.add(new Option(state.circuitName,state.course));
+  trackPicker.value=state.course;
+  byId('lap-goal').value=String(state.lapGoal);
+  byId('double-confirm').checked=state.doubleConfirm;
+  if(ai){byId('ai-level').value=state.difficulty;raceAI=createRaceAI(seasonCourses[state.course]);}
+  state.participants=[{name:state.players[0].name,playerIndex:0,moveHelp:state.players[0].moveHelp===true,account:{user:RaceProfile.user}}];
+  room=state;checkpoint=newCheckpoint(saved.revision);zoom=3;
+  render();scheduleAiTurn();
+}
+
 function startRace() {
   if (!tutorial && trackPicker.value.startsWith('perso-') && !RaceAtelier.list().some(d=>d.id===trackPicker.value)) {
     alert('Ce circuit personnel a expiré. Choisis un autre tracé.');
@@ -557,8 +624,9 @@ function startRace() {
   camera = null;
   pinchSize = null;
   zoom = 3;
+  checkpoint=cloudMode&&room.owner?newCheckpoint():null;
   render();
-  scheduleAiTurn();
+  if(checkpoint)saveCurrent();else scheduleAiTurn();
 }
 
 function svg(tag, attrs, parent = board) {
@@ -1220,13 +1288,15 @@ function layoutRaceControls(racing) {
 function activePilot(p){return p.pilots?.[Math.min(p.laps??0,1)] ?? p.name;}
 function render(){
   byId('forfeit').hidden=room?.state!=='racing'||tutorial;
-  if(room)recordRace(room,tutorial?'Tutoriel':relay?'Relais':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
+  if(room&&!checkpoint)recordRace(room,tutorial?'Tutoriel':relay?'Relais':ai?'Contre l’IA':solo?'Solo':'Même écran',ai?[0]:room.players.map((_,i)=>i));
   entry.hidden = Boolean(room);
   game.hidden = !room;
   const racing = room?.state === 'racing';
   document.querySelector('.shell').classList.toggle('playing',racing);
   setRaceLayout(racing);
   layoutRaceControls(racing);
+  if(checkpoint&&racing)byId('home').textContent='Quitter et reprendre plus tard';
+  byId('forfeit').disabled=Boolean(checkpoint?.job);
   for (const button of entry.querySelectorAll('button')) button.disabled = pending;
   const active = room?.state === 'racing' ? room.players[room.turn] : null;
   const course = courseFor(room);
@@ -1293,7 +1363,7 @@ function render(){
   const showButton = (label,action,disabled = false) => {
     primary.hidden = false;
     primary.textContent = label;
-    primary.disabled = pending || disabled;
+    primary.disabled = pending || disabled || Boolean(checkpoint?.job);
     primaryAction = action;
   };
   if (room.state === 'lobby') {
@@ -1350,26 +1420,26 @@ entry.addEventListener('submit',async event => {
 count.addEventListener('change',refreshNames);
 let lastChoicePress = null;
 function scheduleAiTurn(){
-  if(!ai||room?.turn!==1||room.state!=='racing')return;
+  if(checkpoint?.job||!ai||room?.turn!==1||room.state!=='racing')return;
   const state=room;
   setTimeout(()=>{
-    if(room!==state||room.turn!==1||room.state!=='racing')return;
+    if(leaving||checkpoint?.job||room!==state||room.turn!==1||room.state!=='racing')return;
     const move=raceAI.choose(room,byId('ai-level')?.value || 'normal');
     play(room,move?.x??null,move?.y??null);
     camera=null;
     render();
-    if(room.state==='finished')playFinishedReplay();
+    if(checkpoint)saveCurrent();else if(room.state==='finished')playFinishedReplay();
   },550);
 }
 function confirmMove() {
-  if (primaryAction !== 'move' || !play(room,selected?.x ?? null,selected?.y ?? null)) return;
+  if (checkpoint?.job || primaryAction !== 'move' || !play(room,selected?.x ?? null,selected?.y ?? null)) return;
   lastChoicePress = null;
   room.you = ai ? 0 : room.turn;
-  scheduleAiTurn();
+  if(!checkpoint)scheduleAiTurn();
   selected = null;
   camera = null;
   render();
-  if (room.state === 'finished') playFinishedReplay();
+  if(checkpoint)saveCurrent();else if (room.state === 'finished') playFinishedReplay();
 }
 primary.addEventListener('click',() => {
   if (primaryAction === 'restart') {
@@ -1402,14 +1472,20 @@ bindPan();
 bindMinimap();
 bindReplay();
 byId('forfeit').onclick=()=>{
+  if(checkpoint?.job)return;
   const i=ai?0:room.turn;
   if(!confirm(room.players[i].name+' déclare forfait ?'))return;
   forfeitRace(room,i);room.you=ai?0:room.turn;selected=null;camera=null;render();
-  if(room.state==='finished') playFinishedReplay();
+  if(checkpoint)saveCurrent();else if(room.state==='finished') playFinishedReplay();
 };
 function goScreen(url){if(window.RaceView)RaceView.navigate(url);else location.href=url;}
-if(window.RaceView)RaceView.canLeave=()=>room?.state!=='racing'||confirm('Quitter la course en cours ?');
+if(window.RaceView)RaceView.canLeave=()=>leaving||room?.state!=='racing'||confirm('Quitter la course en cours ?');
 function exitLocal(e){e.preventDefault();
+  if(checkpoint&&room?.state==='racing'){
+    if(checkpoint.busy){alert('Sauvegarde en cours. Réessaie dans un instant.');return;}
+    if(checkpoint.job&&!confirm('Quitter sans enregistrer le dernier coup ?'))return;
+    leaving=true;goScreen('stats.html');return;
+  }
   if(room?.state==='racing'){
     if(!confirm(solo?'Quitter cette course ?':'Quitter la partie sur cet écran et enregistrer le forfait ?'))return;
     if(!tutorial){
@@ -1433,7 +1509,10 @@ byId('home').onclick=exitLocal;document.querySelector('.mast a').onclick=exitLoc
 byId('leave').onclick=exitLocal;
 refreshNames();
 const prefsReady=RaceProfile.ready.then(async()=>{if(!tutorial){if(RaceProfile.user){primaryPrefs=await RaceProfile.request('/api/garage').catch(()=>null);if(primaryPrefs?.color)pilotStyles[0].color=primaryPrefs.color;}else if(RaceGarage.guestColor())pilotStyles[0].color=RaceGarage.guestColor();}preferencesLoaded=true;if(!signal.aborted&&!room)refreshNames()});
-if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else{render();if(!editorTest)setInterval(async()=>{if(room||starting||signal.aborted||rotation.nextChange&&Date.now()<rotation.nextChange)return;rotation=await fillCoursePicker(trackPicker);if(!signal.aborted&&!room)render();},30000);}
+if(launch.has('reprendre')){
+  try{await prefsReady;await restoreCourse(launch.get('reprendre'));}
+  catch(e){if(!signal.aborted){alert(e.message);scope.setTimeout(()=>goScreen('stats.html'),0);}}
+}else if(tutorial){document.querySelector('.mast p').textContent='Tutoriel · Un tour';byId('circuit-title').textContent='Petit ovale';startRace();}else{render();if(!editorTest)setInterval(async()=>{if(room||starting||signal.aborted||rotation.nextChange&&Date.now()<rotation.nextChange)return;rotation=await fillCoursePicker(trackPicker);if(!signal.aborted&&!room)render();},30000);}
 
 
 }

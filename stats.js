@@ -72,6 +72,7 @@ const RaceHistory=(()=>{
   function row(body,values) {
     const tr=body.insertRow();
     for(const v of values)tr.insertCell().textContent=String(v);
+    return tr;
   }
   async function display(root=document) {
     const table=root.querySelector('#stats-body');
@@ -89,7 +90,18 @@ const RaceHistory=(()=>{
       detail.hidden=!entries.length;
       const list=root.querySelector('#history-body');
       list.replaceChildren();
-      for (const r of entries)row(list,[new Date(r.started).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'}),r.mode,r.circuit,r.result]);
+      for (const r of entries){
+        const local=['Solo','Contre l’IA'].includes(r.mode)&&r.result==='En cours';
+        const available=local&&Number(r.expires)>Date.now();
+        const tr=row(list,[new Date(r.started).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'}),r.mode,r.circuit,local&&!available?'Interrompue':r.result]);
+        if(available){
+          const link=document.createElement('a');
+          link.href='/local.html?mode='+(r.mode==='Solo'?'solo':'ia')+'&reprendre='+encodeURIComponent(r.race.slice(6));
+          link.textContent='Reprendre';tr.lastChild.append(document.createElement('br'),link);
+          const until=document.createElement('small');until.textContent='Jusqu’à '+new Date(Number(r.expires)).toLocaleTimeString('fr-BE',{hour:'2-digit',minute:'2-digit'});
+          tr.lastChild.append(document.createElement('br'),until);
+        }
+      }
     } else {
       info.textContent='Statistiques des pilotes invités sur cet appareil.';
       for(const key of keys().filter(k=>k.startsWith(guestPrefix))) {

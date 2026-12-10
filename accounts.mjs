@@ -1,3 +1,4 @@
+import {localSaves} from './local-saves.mjs';
 import {recordAchievementRace,achievementReceipt,unlockedAchievements} from './achievements.mjs';
 import './garage-assets.js';
 import {mailReady,sendSecurityEmail} from './mail.mjs';
@@ -58,8 +59,10 @@ export async function accounts(db) {
     if(saved.changes){await xp.award(tx,owner,race,mode,result,details);await recordAchievementRace(tx,owner,race,mode,result,details);}
     return saved;
   };
+  const saveRoute=await localSaves(db,history);
   async function route(request,user,{address,secure}) {
     const path = new URL(request.url).pathname;
+    if(path==='/api/account/local-save')return saveRoute(request,user);
     if(path==='/api/account'&&request.method==='GET'){
       const identity=user?await db.get('SELECT email,verified FROM email_identities WHERE owner=$1',user.id):null;
       return response({user:user?{...user,faction:(await db.get('SELECT faction FROM faction_members WHERE owner=$1',user.id))?.faction??null,email:identity?.email||null,emailVerified:Boolean(identity?.verified)}:null,progress:user?await xp.get(user.id):null,mailReady:mailReady(),privacy:{controller:process.env.PRIVACY_CONTROLLER||null,contact:process.env.PRIVACY_CONTACT||null}});
@@ -117,7 +120,7 @@ export async function accounts(db) {
     }
     if (path==='/api/history') {
       if (request.method==='GET' && !user) return fail('Connecte-toi pour retrouver tes courses.',401);
-      if (request.method==='GET') return response({races:(await db.all('SELECT race,mode,circuit,result,started FROM history WHERE owner=$1 ORDER BY started DESC,race',user.id)).map(r=>({...r,started:Number(r.started)}))});
+      if (request.method==='GET') return response({races:(await db.all("SELECT h.race,h.mode,h.circuit,h.result,h.started,s.expires FROM history h LEFT JOIN local_saves s ON s.owner=h.owner AND h.race=('local-' || s.race) AND s.expires>$1 WHERE h.owner=$2 ORDER BY h.started DESC,h.race",Date.now(),user.id)).map(r=>({...r,started:Number(r.started)}))});
       if (request.method==='POST') {
         const v=await request.json();
         let owner=user?.id;

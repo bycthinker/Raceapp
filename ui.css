@@ -148,3 +148,6 @@ body .shell.replaying{position:fixed;inset:0;max-width:none;padding:0;margin:0;h
 body .shell.replaying #replay-board{width:100%;height:100%;max-height:none;min-height:0}
 .replay-summary,.replay-reveal{position:absolute;z-index:2;background:rgb(28 34 44 / 0.949);color:var(--tl-white);border:1px solid var(--tl-border);border-radius:14px}
 .replay-summary{left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,92%);padding:16px;text-align:center}.replay-summary strong{display:block;margin-bottom:10px}.replay-summary div{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}.replay-summary button,.replay-reveal{width:auto;padding:7px 12px}.replay-reveal{right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}
+
+.save-notice { margin: 4px auto; padding: 4px 10px; width: fit-content; max-width: 90vw; background: var(--tl-carbon); color: var(--tl-white); border-radius: 6px; }
+.save-notice a { color: var(--tl-turquoise); pointer-events: auto; }

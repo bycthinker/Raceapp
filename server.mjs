@@ -232,14 +232,15 @@ createServer(async (incoming,outgoing) => {
         if (incoming.headers['content-type']?.split(';')[0].trim()!=='application/json') {
           outgoing.writeHead(415).end(); return;
         }
+        const limit=url.pathname==='/api/account/local-save'?512*1024:24576;
         const chunks = [];
         let size = 0;
         for await (const chunk of incoming) {
           size += chunk.length;
-          if (size > 24576) break;
+          if (size > limit) break;
           chunks.push(chunk);
         }
-        if (size > 24576) {
+        if (size > limit) {
           outgoing.writeHead(413).end();
           return;
         }
