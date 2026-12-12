@@ -93,12 +93,12 @@ const RaceHistory=(()=>{
       for (const r of entries){
         const local=['Solo','Contre l’IA'].includes(r.mode)&&r.result==='En cours';
         const available=local&&Number(r.expires)>Date.now();
-        const tr=row(list,[new Date(r.started).toLocaleString('fr-BE',{dateStyle:'short',timeStyle:'short'}),r.mode,r.circuit,local&&!available?'Interrompue':r.result]);
+        const tr=row(list,[new Date(r.started).toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE',{dateStyle:'short',timeStyle:'short'}),r.mode,r.circuit,local&&!available?'Interrompue':r.result]);
         if(available){
           const link=document.createElement('a');
           link.href='/local.html?mode='+(r.mode==='Solo'?'solo':'ia')+'&reprendre='+encodeURIComponent(r.race.slice(6));
           link.textContent='Reprendre';tr.lastChild.append(document.createElement('br'),link);
-          const until=document.createElement('small');until.textContent='Jusqu’à '+new Date(Number(r.expires)).toLocaleTimeString('fr-BE',{hour:'2-digit',minute:'2-digit'});
+          const until=document.createElement('small');until.textContent='Jusqu’à '+new Date(Number(r.expires)).toLocaleTimeString(globalThis.RaceLang?.formatLocale??'fr-BE',{hour:'2-digit',minute:'2-digit'});
           tr.lastChild.append(document.createElement('br'),until);
         }
       }

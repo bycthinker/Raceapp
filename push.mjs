@@ -34,8 +34,26 @@ export async function setupPush(db){
      await db.run('DELETE FROM push_outbox WHERE created<$1',Date.now()-86400000);
      for(const event of await db.all('SELECT id,owner,payload FROM push_outbox ORDER BY created LIMIT 40')){
        let retry=false;
+       const locale=(await db.get('SELECT locale FROM account_languages WHERE owner=$1',event.owner))?.locale;
+       const payload=JSON.parse(event.payload);
+       payload.title=payload.title.replace('Raceapp','TacticLap');
+       if(locale==='en'||locale==='pt-BR'){
+         const en=locale==='en';
+         const labels=[
+           ['À ton tour !','Your turn!','Sua vez!','Make your next move.','Faça sua próxima jogada.'],
+           ['Course terminée','Race finished','Fim da corrida','Check your results and XP.','Confira o resultado e seu XP.'],
+           ['Nouveau pilote','New driver','Novo piloto','A driver joined your room.','Um piloto entrou na sua sala.'],
+           ['Revanche proposée','Rematch request','Pedido de revanche'],
+           ['Invitation','Race invitation','Convite para correr']
+         ];
+         const label=labels.find(([key])=>payload.title.includes(key));
+         if(label){
+           payload.title='TacticLap — '+label[en?1:2];
+           payload.body=label[en?3:4]??payload.body.replace(/ propose une revanche\.$/,en?' wants a rematch.':' quer uma revanche.').replace(/ t’invite à une course en (direct|différé)\.$/,(_,mode)=>en?' invited you to a '+(mode==='direct'?'live':'turn-based')+' race.':' convidou você para uma corrida '+(mode==='direct'?'ao vivo':'assíncrona')+'.');
+         }
+       }
        for(const sub of await db.all('SELECT endpoint,payload FROM push_subscriptions WHERE owner=$1',event.owner)){
-         try{await webpush.sendNotification(JSON.parse(sub.payload),event.payload,{TTL:3600,timeout:6000});}
+         try{await webpush.sendNotification(JSON.parse(sub.payload),JSON.stringify(payload),{TTL:3600,timeout:6000});}
          catch(e){if([404,410].includes(e.statusCode))await db.run('DELETE FROM push_subscriptions WHERE endpoint=$1',sub.endpoint);else retry=true;}
        }
        if(!retry)await db.run('DELETE FROM push_outbox WHERE id=$1',event.id);

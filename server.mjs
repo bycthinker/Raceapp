@@ -170,6 +170,8 @@ const files = new Map([
   ['/ui.css',['ui.css','text/css']],
   ['/logo-wordmark-dark.svg',['logo-wordmark-dark.svg','image/svg+xml']],
   ['/tacticlap-brand.css',['tacticlap-brand.css','text/css']],
+  ['/translations.js',['translations.js','text/javascript']],
+  ['/language.js',['language.js','text/javascript']],
   ['/home.css',['home.css','text/css']],
   ['/mainland.svg',['mainland.svg','image/svg+xml']],
   ['/hightland.svg',['hightland.svg','image/svg+xml']],
@@ -212,7 +214,8 @@ async function standaloneEditor() {
   for (const family of ['inter', 'exo-2', 'barlow-condensed']) {
     theme += '\n/* ' + (await localFile('fonts/' + family + '-LICENSE.txt')).toString() + ' */';
   }
-  return template.replace('<link rel="stylesheet" href="/tacticlap-brand.css">', () => '<style>' + theme + '</style>');
+  const scripts=await Promise.all(['translations.js','language.js'].map(async name=>'<script>'+(await localFile(name)).toString()+'</script>'));
+  return template.replace('</title>',()=>'</title>'+scripts.join('')).replace('<link rel="stylesheet" href="/tacticlap-brand.css">', () => '<style>' + theme + '</style>');
 }
 for (const [filename, type] of [...files.values()]) {
   if (filename.endsWith('.html')) files.set('/'+filename,[filename,type]);

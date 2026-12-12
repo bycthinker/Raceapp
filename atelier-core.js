@@ -440,7 +440,7 @@ globalThis.RaceAtelier=(()=>{
       if(!group.children.length)throw Error('Aucun circuit disponible');
       picker.replaceChildren(group);
       picker.value=data.active.includes(previous)?previous:data.active.includes(requested)?requested:group.children[0].value;
-      note.textContent=data.masterPractice?'Essais Master · Tous les circuits': '2 circuits en rotation · Prochain changement : '+new Date(data.nextChange).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+      note.textContent=data.masterPractice?'Essais Master · Tous les circuits': '2 circuits en rotation · Prochain changement : '+new Date(data.nextChange).toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
       return data;
     } catch {
       picker.replaceChildren(new Option('Catalogue indisponible',''));

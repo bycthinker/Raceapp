@@ -18,7 +18,10 @@ await (async()=>{
   el('access').hidden=Boolean(user) || !profile.available;
   el('my-history').hidden=!user;
   el('guest').textContent=user?'Se déconnecter et jouer en invité':'Continuer en invité';
-  el('session').textContent=user?'Connecté en tant que '+user.name+'.':
+  if(user){
+    const name=document.createElement('span');name.translate=false;name.textContent=user.name;
+    el('session').replaceChildren('Connecté en tant que ',name,'.');
+  }else el('session').textContent=
     profile.available?'Retrouve ton pilote et tes courses.':'Le compte pilote nécessite le serveur Raceapp. Le jeu local reste accessible.';
   const meta=await profile.request('/api/account').catch(()=>({}));if(signal.aborted)return;
   el('privacy-owner').textContent=meta.privacy?.controller&&meta.privacy?.contact?'Responsable : '+meta.privacy.controller+' · Contact : '+meta.privacy.contact:'Responsable et contact à configurer avant ouverture publique.';
@@ -36,7 +39,7 @@ await (async()=>{
       for(const [id,names,actions] of [['friends-incoming',data.incoming,[['accept','Accepter'],['decline','Refuser']]],['friends-list',data.friends,[['remove','Retirer']]],['friends-outgoing',data.outgoing,[['cancel','Annuler']]]]){
         const target=el(id);target.replaceChildren();
         if(!names.length){const empty=document.createElement('p');empty.className='form-help';empty.textContent='Aucun pilote.';target.append(empty);}
-        for(const name of names){const row=document.createElement('div');row.className='friend-row';const label=document.createElement('strong');label.textContent=name;if(id==='friends-list'){const presence=data.presence?.find(p=>p.name===name)?.status??'offline';const dot=document.createElement('span');dot.className='presence-dot '+presence;dot.title=presence==='online'?'Disponible':presence==='racing'?'En course':'Hors ligne';label.prepend(dot);const state=document.createElement('small');state.textContent=' · '+dot.title;label.append(state);}row.append(label);
+        for(const name of names){const row=document.createElement('div');row.className='friend-row';const label=document.createElement('strong');label.translate=false;label.textContent=name;if(id==='friends-list'){const presence=data.presence?.find(p=>p.name===name)?.status??'offline';const dot=document.createElement('span');dot.className='presence-dot '+presence;dot.title=presence==='online'?'Disponible':presence==='racing'?'En course':'Hors ligne';label.prepend(dot);const state=document.createElement('small');state.textContent=' · '+dot.title;label.append(state);}row.append(label);
           if(id==='friends-list'){for(const [mode,title] of [['','Inviter en direct'],['async','Inviter en différé']]){const link=document.createElement('a');link.textContent=title;link.href='/online.html?'+(mode?'mode=async&':'')+'inviter='+encodeURIComponent(name);row.append(link);}}
           for(const [action,title] of actions){const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent=title;btn.onclick=()=>{if(action==='remove'&&!confirm('Retirer '+name+' de tes amis ?'))return;void change(action,name);};row.append(btn);}target.append(row);}
       }
@@ -73,7 +76,7 @@ await (async()=>{
   el('auth').onsubmit=async event=>{
     event.preventDefault();el('submit').disabled=true;
     try {
-      await profile.request('/api/account/'+action,{name:el('handle').value,password:el('password').value,email:action==='register'?el('email').value:undefined,notice:el('notice').checked});
+      await profile.request('/api/account/'+action,{locale:RaceLang.locale,name:el('handle').value,password:el('password').value,email:action==='register'?el('email').value:undefined,notice:el('notice').checked});
       (window.RaceView?RaceView.navigate(back.href,true):location.replace(back.href));
     } catch(error) {el('feedback').textContent=error.message;}
     finally {el('submit').disabled=false;}

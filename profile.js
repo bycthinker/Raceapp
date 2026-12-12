@@ -40,7 +40,7 @@ globalThis.RaceProfile = (() => {
       for(const panel of root.querySelectorAll('[data-progression]')){
         panel.hidden=false;
         const title=document.createElement('strong');title.textContent='Niveau '+p.level+' · '+p.title;
-        const label=document.createElement('span');label.textContent=p.xp.toLocaleString('fr-BE')+' XP'+(p.next?' / '+p.next.toLocaleString('fr-BE')+' XP':'');
+        const label=document.createElement('span');label.textContent=p.xp.toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE')+' XP'+(p.next?' / '+p.next.toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE')+' XP':'');
         const bar=document.createElement('progress');bar.max=p.next?p.next-p.floor:1;bar.value=p.next?p.xp-p.floor:1;
         panel.replaceChildren(title,label,bar);
       }

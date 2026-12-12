@@ -236,7 +236,7 @@ async function listMine(){
      const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),open=document.createElement('button');
      title.textContent=r.circuit+' · '+(r.teamMode==='relay'?'Relais · ':r.teamMode==='team'?'2 contre 2 · ':'')+(r.ranked?'Classée · ':'Amicale · ')+r.code;
      const state=r.forfeit?'Forfait':r.state==='finished'?'Terminée':r.state==='lobby'?'En attente de joueurs':r.yourTurn?'À TON TOUR':'Au tour de '+r.activeName;
-     meta.textContent=state+' · '+r.players+' pilotes · '+(r.state==='racing'?'Manche '+r.round+' · '+new Date(r.deadline).toLocaleString('fr-BE') :r.turnHours+' h/coup');
+     meta.textContent=state+' · '+r.players+' pilotes · '+(r.state==='racing'?'Manche '+r.round+' · '+new Date(r.deadline).toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE') :r.turnHours+' h/coup');
      open.type='button';open.textContent=r.yourTurn?'Jouer mon coup':'Ouvrir';
      open.onclick=()=>busy(async()=>{const data=await request('/'+r.code,undefined,null);remember(data);});
      info.append(title,meta);row.append(info,open);list.append(row);

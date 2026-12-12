@@ -95,7 +95,7 @@ globalThis.RaceReward={
      const draw=progress=>{
        const t=Math.max(0,Math.min(1,(progress*(duration+650)-650)/duration));
        const value=at(Math.round(before.xp+(after.xp-before.xp)*t));
-       amount.textContent=value.xp.toLocaleString('fr-BE')+' / '+(value.next?.toLocaleString('fr-BE')??'MAX')+' XP';
+       amount.textContent=value.xp.toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE')+' / '+(value.next?.toLocaleString(globalThis.RaceLang?.formatLocale??'fr-BE')??'MAX')+' XP';
        label.textContent=(value.level>before.level?'NIVEAU SUPÉRIEUR ! · ':'')+'Niveau '+value.level+' · '+value.title;
        const base=value.level===before.level?fraction(before):0,total=fraction(value);
        old.style.width=(base*100)+'%';fill.style.left=(base*100)+'%';fill.style.width=(Math.max(0,total-base)*100)+'%';

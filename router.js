@@ -44,6 +44,7 @@ async function navigate(value,{replace=false,pop=false}={}){
    if(['local','online','tutorial'].includes(key)&&RaceProfile.user&&RaceProfile.user.faction===null){
      return navigate('factions.html?choix=1&retour='+encodeURIComponent(href(url)),{replace:true});
    }
+   RaceLang.mount(root,RaceProfile.user);
    await pad.mount(scope);
    if(screenModule)await screenModule.mount(scope);
    if(id!==sequence||scope.signal.aborted)return false;
@@ -53,6 +54,7 @@ async function navigate(value,{replace=false,pop=false}={}){
    const b=root.querySelector('#music-toggle'),v=root.querySelector('#music-volume');
    if(b&&v)RaceAudio.bindControls(b,v,document,scope.signal);
    if(id!==sequence||scope.signal.aborted)return false;
+   RaceLang.refresh();
    status.hidden=true;window.scrollTo(0,0);void RacePresence.ping(true);return true;
  }catch(error){if(id===sequence){console.error(error);status.textContent='Impossible de charger cet écran. ';const retry=document.createElement('button');retry.textContent='Réessayer';retry.onclick=()=>navigate(url.href,{replace:true});status.append(retry);}return false;}
  finally{if(id===sequence)loading=false;}

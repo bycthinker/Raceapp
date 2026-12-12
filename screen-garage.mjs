@@ -16,7 +16,7 @@ export async function mount(scope){
  }
  function render(){
    const car=el('garage-car');car.replaceChildren();preview(car,'vehicle',equipment.vehicle);
-   const name=el('garage-name');name.textContent=user?.name||'Pilote invité';RaceGarage.icon(name,equipment.emblem);
+   const name=el('garage-name');name.translate=!user;name.textContent=user?.name||'Pilote invité';RaceGarage.icon(name,equipment.emblem);
    el('garage-equipped').textContent=Object.entries(equipment).map(([k,v])=>RaceGarage.catalogue[k].find(i=>i[0]===v)?.[1]).join(' · ');
    const t=el('garage-trail-preview');t.replaceChildren();RaceGarage.trail(t,'0.5,2.5 3.5,0.5 7,0.5 11.5,2.5','#d1f895',equipment.trail,.14);
    const tabs=el('garage-tabs');tabs.replaceChildren();

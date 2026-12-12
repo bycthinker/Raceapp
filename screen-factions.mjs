@@ -15,7 +15,7 @@ export async function mount(scope){
   for(const f of data.factions){const card=node('article',undefined,'faction-card');card.style.setProperty('--faction',f.color);const badge=node('div',f.symbol,'faction-badge');card.append(badge,node('strong',f.name),node('small',f.members+' membre'+(f.members===1?'':'s')));const b=node('button',data.me===f.id?'✓ Mon écurie':data.me?'Changer':'Rejoindre');b.type='button';b.disabled=!RaceProfile.user||data.me===f.id||Boolean(data.me&&Date.now()<data.changeAt);b.onclick=()=>{if(!data.me||confirm('Changer d’écurie pour au moins sept jours ?'))void act({action:'join',faction:f.id});};card.append(b);cards.append(card);}
   el('faction-search').hidden=!data.me;
   if(!RaceProfile.user){el('faction-status').textContent='Connecte-toi pour rejoindre une écurie.';return;}
-  if(data.me&&Date.now()<data.changeAt)el('faction-status').textContent='Changement d’écurie possible le '+new Date(data.changeAt).toLocaleDateString('fr-BE')+'.';
+  if(data.me&&Date.now()<data.changeAt)el('faction-status').textContent='Changement d’écurie possible le '+new Date(data.changeAt).toLocaleDateString(globalThis.RaceLang?.formatLocale??'fr-BE')+'.';
   const b=el('team-search-toggle');b.textContent=searching?'Arrêter la recherche':'Me rendre disponible';b.onclick=()=>void act(searching?{action:'stop'}:{action:'search',mode:el('team-search-mode').value});
   if(searching)el('team-search-mode').value=searching;
   const list=el('faction-members');list.replaceChildren();

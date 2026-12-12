@@ -141,7 +141,7 @@ for(const [id,apply] of [['width',v=>{
   let changing=false;$(id).oninput=()=>{if(!changing){mark();changing=true}apply(Number($(id).value));redraw()};$(id).onchange=()=>changing=false;
 }
 $('name').oninput=()=>{draft.name=$('name').value;dirty=true};
-function shelf(){const list=lib.list();$('shelf').replaceChildren(...list.map(d=>new Option(d.name+' · jusqu’au '+new Date(d.expiresAt).toLocaleDateString('fr-BE'),d.id)));$('load').disabled=!list.length}
+function shelf(){const list=lib.list();$('shelf').replaceChildren(...list.map(d=>new Option(d.name+' · jusqu’au '+new Date(d.expiresAt).toLocaleDateString(globalThis.RaceLang?.formatLocale??'fr-BE'),d.id)));$('load').disabled=!list.length}
 function storeDraft(){try{lib.build(draft);lib.save(draft);if(RaceProfile.user){const design=lib.toFile(draft);void RaceProfile.request('/api/achievements',{action:'design',design}).catch(()=>{});}dirty=false;shelf();$('shelf').value=draft.id;hint('Circuit enregistré pour 7 jours sur cet appareil.');return true}catch(e){hint(e.message);return false}}
 $('save').onclick=storeDraft;
 $('test').onclick=()=>{

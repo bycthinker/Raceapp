@@ -40,7 +40,7 @@ export async function mount(scope){
    const details=node('details',undefined,'achievement-details');details.open=opened.has(a.id);details.ontoggle=()=>{if(details.open)opened.add(a.id);else opened.delete(a.id);};
    const summary=node('summary');summary.append(node('span',a.earned?'🏆':'🔒','achievement-medal'),node('strong',a.name),node('small',medals[a.tier]+(a.reward?' · Récompense garage':'')),node('span','Voir le détail','achievement-open-label'));details.append(summary);
    details.append(node('p',a.description));
-   if(a.earned)details.append(node('small','Obtenu le '+new Date(a.earned).toLocaleDateString('fr-BE')));
+   if(a.earned)details.append(node('small','Obtenu le '+new Date(a.earned).toLocaleDateString(globalThis.RaceLang?.formatLocale??'fr-BE')));
    if(a.reward){const [key,id]=a.reward.split(':');const name=RaceGarage.catalogue[key]?.find(x=>x[0]===id)?.[1]||id;details.append(node('p','Récompense : '+name));if(a.earned){const link=node('a','Voir dans le garage →');link.href='garage.html';details.append(link);}}
    else details.append(node('small','Récompense : trophée de collection. Aucun objet supplémentaire.'));
    card.append(details);

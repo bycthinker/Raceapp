@@ -34,6 +34,7 @@ export async function accounts(db) {
   await db.exec(`
     CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, handle TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt TEXT NOT NULL, verifier TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), expiry BIGINT NOT NULL);
+    CREATE TABLE IF NOT EXISTS account_languages(owner TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,locale TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expiry);
     CREATE TABLE IF NOT EXISTS history(owner TEXT NOT NULL REFERENCES accounts(id), race TEXT NOT NULL, mode TEXT NOT NULL, circuit TEXT NOT NULL, result TEXT NOT NULL, started BIGINT NOT NULL, PRIMARY KEY(owner,race));
     CREATE INDEX IF NOT EXISTS history_by_date ON history(owner,started DESC);
@@ -41,10 +42,12 @@ export async function accounts(db) {
   await db.exec(`CREATE TABLE IF NOT EXISTS email_identities(owner TEXT PRIMARY KEY REFERENCES accounts(id),email TEXT UNIQUE NOT NULL,verified INTEGER NOT NULL,notice TEXT NOT NULL,accepted BIGINT NOT NULL);
   CREATE TABLE IF NOT EXISTS email_challenges(digest TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES accounts(id),email TEXT NOT NULL,kind TEXT NOT NULL,expiry BIGINT NOT NULL);`);
   const normalizeEmail=v=>typeof v==='string'&&v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())?v.trim().toLowerCase():null;
+  const supported=['fr','en','pt-BR'];
+  const language=async owner=>(await db.get('SELECT locale FROM account_languages WHERE owner=$1',owner))?.locale;
   async function challenge(owner,email,kind){
     const secret=randomBytes(32).toString('hex');
     await db.transaction(async tx=>{await tx.run('DELETE FROM email_challenges WHERE expiry<$1',Date.now());await tx.run('DELETE FROM email_challenges WHERE owner=$1 AND kind=$2',owner,kind);await tx.run('INSERT INTO email_challenges(digest,owner,email,kind,expiry) VALUES($1,$2,$3,$4,$5)',hash(secret),owner,email,kind,Date.now()+1800000);});
-    await sendSecurityEmail(email,kind,secret);
+    await sendSecurityEmail(email,kind,secret,await language(owner));
   }
   const xp=await progression(db);
   await db.exec('CREATE TABLE IF NOT EXISTS seat_sessions(digest TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES accounts(id), expiry BIGINT NOT NULL)');
@@ -62,10 +65,16 @@ export async function accounts(db) {
   const saveRoute=await localSaves(db,history);
   async function route(request,user,{address,secure}) {
     const path = new URL(request.url).pathname;
+    if(path==='/api/account/language'&&request.method==='POST'){
+      const {locale,owner}=(await request.json().catch(()=>null))??{};
+      if(!user||owner!==user.id||!supported.includes(locale))return fail('Requête invalide.',400);
+      await db.run('INSERT INTO account_languages(owner,locale) VALUES($1,$2) ON CONFLICT(owner) DO UPDATE SET locale=excluded.locale',user.id,locale);
+      return response({locale});
+    }
     if(path==='/api/account/local-save')return saveRoute(request,user);
     if(path==='/api/account'&&request.method==='GET'){
       const identity=user?await db.get('SELECT email,verified FROM email_identities WHERE owner=$1',user.id):null;
-      return response({user:user?{...user,faction:(await db.get('SELECT faction FROM faction_members WHERE owner=$1',user.id))?.faction??null,email:identity?.email||null,emailVerified:Boolean(identity?.verified)}:null,progress:user?await xp.get(user.id):null,mailReady:mailReady(),privacy:{controller:process.env.PRIVACY_CONTROLLER||null,contact:process.env.PRIVACY_CONTACT||null}});
+      return response({user:user?{...user,locale:await language(user.id),faction:(await db.get('SELECT faction FROM faction_members WHERE owner=$1',user.id))?.faction??null,email:identity?.email||null,emailVerified:Boolean(identity?.verified)}:null,progress:user?await xp.get(user.id):null,mailReady:mailReady(),privacy:{controller:process.env.PRIVACY_CONTROLLER||null,contact:process.env.PRIVACY_CONTACT||null}});
     }
     if(request.method==='POST'&&['/api/account/email','/api/account/forgot','/api/account/verify','/api/account/reset'].includes(path)){
       if(!mailReady())return fail('Service e-mail non configuré.',503);
@@ -162,7 +171,7 @@ export async function accounts(db) {
       let id=existing?.id;
       if (register) {
         id=randomUUID();
-        try{await db.transaction(async tx=>{await tx.run('INSERT INTO accounts(id,handle,name,salt,verifier) VALUES($1,$2,$3,$4,$5)',id,handle,name,salt,verifier.toString('hex'));await tx.run('INSERT INTO email_identities(owner,email,verified,notice,accepted) VALUES($1,$2,0,$3,$4)',id,email,'2026-11-v1',Date.now());});}catch{return fail('Pseudo ou adresse indisponible.',409);}
+        try{await db.transaction(async tx=>{await tx.run('INSERT INTO accounts(id,handle,name,salt,verifier) VALUES($1,$2,$3,$4,$5)',id,handle,name,salt,verifier.toString('hex'));await tx.run('INSERT INTO email_identities(owner,email,verified,notice,accepted) VALUES($1,$2,0,$3,$4)',id,email,'2026-11-v1',Date.now());await tx.run('INSERT INTO account_languages(owner,locale) VALUES($1,$2)',id,supported.includes(data.locale)?data.locale:'fr');});}catch{return fail('Pseudo ou adresse indisponible.',409);}
         try{await challenge(id,email,'verify');}catch{}
       } else if (!timingSafeEqual(verifier,existing ? Buffer.from(existing.verifier,'hex') : Buffer.alloc(64)) || !existing) {
         return fail('Pseudo ou mot de passe incorrect.',401);
